@@ -1,7 +1,6 @@
 package qa_align
 
 import (
-	"encoding/json"
 	"math"
 	"strings"
 
@@ -30,14 +29,11 @@ type wordRecord struct {
 	word   string
 }
 
-// ProcessFAResults receives the JSON char list from the Python FA module,
-// aligns it to the reference words via sequence alignment, inserts rows into
-// charsV2, and updates the words and scripts tables.
-func ProcessFAResults(conn db.DBAdapter, request FARequest, jsonData string) *log.Status {
-	var alignResult QAAlignResult
-	if err := json.Unmarshal([]byte(jsonData), &alignResult); err != nil {
-		return log.Error(conn.Ctx, 500, err, "ProcessFAResults: unmarshal error")
-	}
+// processAlignResult stores one verse's result from the Python FA module.  It aligns the chars to
+// the reference words via sequence alignment, and inserts rows into chars_qa_align, words_qa_align
+// and scripts_qa_align.  The char times in alignResult are relative to request.BeginTS, the start
+// of the verse's audio.
+func processAlignResult(conn db.DBAdapter, request FARequest, alignResult QAAlignResult) *log.Status {
 	words, status := selectWords(conn, request.ScriptId)
 	if status != nil {
 		return status

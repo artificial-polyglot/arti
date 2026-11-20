@@ -12,7 +12,8 @@ func Process(database db.DBAdapter, req request.Request) ([]db.Output, *log.Stat
 	if modelBase == "" {
 		modelBase = "mms_adapters"
 	}
-	asr := NewQAAlign(database.Ctx, database, req.LanguageISO, req.AltLanguage, modelBase, req.Testament)
+	asr := NewQAAlign(database.Ctx, database, req.LanguageISO, req.AltLanguage, modelBase, req.Testament,
+		req.SpeechToText.QAAlignPhrases)
 	status := asr.ProcessFiles()
 	if status != nil {
 		return output, status

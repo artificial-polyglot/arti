@@ -24,6 +24,13 @@ from text_normalize import normalizeText
 # is transcribed alone and the transcripts are joined.  Comparing it with "verse" shows whether
 # errors come from hearing a whole verse at once (then ASR on shorter pieces would avoid them) or
 # from the model itself (both are high).  Phrase samples only; it plays no part in stopping.
+#
+# The "verse_gaps" result is a third way, the one a production ASR could use: the verse is cut at its
+# phrases, but every second of the verse is transcribed.  A gap between phrases shorter than
+# GAP_PIECE_SEC is split at its middle, each phrase taking half; a longer gap is a piece of its own,
+# with no text, so anything heard in it counts as an insertion.  Its cuts differ slightly from the
+# training cuts, so comparing it with "verse_phrases" also shows how much of that near-zero CER is
+# the model recalling its exact training clips.  Phrase samples only; it plays no part in stopping.
 
 VALIDATION_GROUPS = ("fa_score", "silence", "all", "verse")
 VALIDATION_MAX_BATCH = 64
@@ -32,6 +39,8 @@ TRAINED_VERSE_SEED = 42     # the same verses are chosen in every run of a datas
 WORST_VERSE_COUNT = 10      # the verses with the most edits, recorded each epoch to explain verse CER
 VERSE_LENGTH_BUCKETS = ((0, 10), (10, 20), (20, None))  # seconds of audio, for verse CER by length
 SAMPLE_RATE = 16000
+GAP_PIECE_SEC = 1.0         # in verse_gaps, a gap between phrases this long is transcribed on its own
+PIECE_SETS = ("verse_phrases", "verse_gaps")
 
 PHRASE_QUERY = """
     SELECT s.book_id || ' ' || s.chapter_num || ':' || s.verse_str || '.' || p.phrase_num AS ref,
@@ -85,7 +94,7 @@ TRAINED_VERSES = """s.script_id NOT IN (SELECT script_id FROM pruned_data)
 
 class ValidationSample:
     def __init__(self, reference, inputValues, attentionMask, text, faPruned, silencePruned, trainedVerse=False,
-                 verseKey=None, phraseNum=None):
+                 verseKey=None, pieceSet=None, pieceNum=None):
         self.reference = reference
         self.inputValues = inputValues          # 1-D float tensor, already normalized by the processor
         self.attentionMask = attentionMask      # 0 for the padding added to reach minAudioSec, as in training
@@ -93,8 +102,9 @@ class ValidationSample:
         self.faPruned = faPruned
         self.silencePruned = silencePruned
         self.trainedVerse = trainedVerse        # in the "verse" group only
-        self.verseKey = verseKey                # script_id of a trained verse, on the verse and its phrases
-        self.phraseNum = phraseNum              # set on a phrase of a trained verse, which is in no group
+        self.verseKey = verseKey                # script_id of a trained verse, on the verse and its pieces
+        self.pieceSet = pieceSet                # one of PIECE_SETS on a piece of a trained verse, which is in no group
+        self.pieceNum = pieceNum                # the piece's order within its verse
 
 
 def prepareValidationSet(scriptsDB, audioDir, sampleType, processor, minAudioSec):
@@ -111,14 +121,14 @@ def prepareValidationSet(scriptsDB, audioDir, sampleType, processor, minAudioSec
     unkId = processor.tokenizer.unk_token_id
 
     def makeSample(reference, audioFile, beginTS, endTS, text, faPruned, silencePruned, trainedVerse,
-                   verseKey=None, phraseNum=None):
+                   verseKey=None, pieceSet=None, pieceNum=None):
         # encodeSample is the training path, so validation audio is prepared exactly as training audio
         (inputValuesBlob, _, _, _, _) = encodeSample(reference, audioFile, beginTS, endTS, text,
                                                       audioDir, processor, vocab, unkId)
         inputValues = torch.load(BytesIO(inputValuesBlob))
         inputValues, attentionMask = ensureMinimumTensorSize(inputValues, minTensorLength, 0)
         return ValidationSample(reference, inputValues, attentionMask, cleanText(normalizeText(text)),
-                                bool(faPruned), bool(silencePruned), trainedVerse, verseKey, phraseNum)
+                                bool(faPruned), bool(silencePruned), trainedVerse, verseKey, pieceSet, pieceNum)
 
     samples = []
     for (reference, audioFile, beginTS, endTS, text, faPruned, silencePruned) in scriptsDB.select(query, ()):
@@ -130,14 +140,36 @@ def prepareValidationSet(scriptsDB, audioDir, sampleType, processor, minAudioSec
     for (scriptId, reference, audioFile, beginTS, endTS, text) in verses:
         samples.append(makeSample(reference, audioFile, beginTS, endTS, text, False, False, True, scriptId))
         if sampleType == "phrase":
-            for (phraseNum, pBegin, pEnd, pText) in scriptsDB.select(VERSE_PHRASE_QUERY, (scriptId,)):
-                if pEnd > pBegin:
-                    samples.append(makeSample(f"{reference}.{phraseNum}", audioFile, pBegin, pEnd, pText,
-                                              False, False, False, scriptId, phraseNum))
+            phrases = [(b, e, t) for (_, b, e, t) in scriptsDB.select(VERSE_PHRASE_QUERY, (scriptId,)) if e > b]
+            for (pieceSet, pieces) in (("verse_phrases", phrases), ("verse_gaps", cutWithGaps(phrases))):
+                for n, (pBegin, pEnd, pText) in enumerate(pieces, 1):
+                    samples.append(makeSample(f"{reference}.{n}", audioFile, pBegin, pEnd, pText,
+                                              False, False, False, scriptId, pieceSet, n))
     counts = {g: sum(1 for s in samples if inGroup(s, g)) for g in VALIDATION_GROUPS}
-    counts["verse_phrases"] = sum(1 for s in samples if s.phraseNum is not None)
+    for pieceSet in PIECE_SETS:
+        counts[pieceSet] = sum(1 for s in samples if s.pieceSet == pieceSet)
     print("validation samples", counts)
     return samples
+
+
+def cutWithGaps(phrases):
+    """Cuts a verse at its phrases so that no audio between the first and last phrase is left out.
+    phrases is [(begin_ts, end_ts, text)] in order.  A gap shorter than GAP_PIECE_SEC is split at its
+    middle; a longer gap becomes a piece with no text.  Returns [(begin_ts, end_ts, text)]."""
+    pieces = []
+    for i, (begin, end, text) in enumerate(phrases):
+        if i > 0:
+            prevEnd = phrases[i - 1][1]
+            gap = begin - prevEnd
+            if gap >= GAP_PIECE_SEC:
+                pieces.append((prevEnd, begin, ""))
+            elif gap > 0:
+                middle = (prevEnd + begin) / 2
+                (pBegin, _, pText) = pieces[-1]
+                pieces[-1] = (pBegin, middle, pText)
+                begin = middle
+        pieces.append((begin, end, text))
+    return pieces
 
 
 def runValidation(model, processor, samples, batchSizeMB, useBF16):
@@ -202,26 +234,27 @@ def summarize(transcripts):
             "empty_fraction": round(empty / count, 4) if count > 0 else None,
         }
     result["verse"].update(verseDiagnostics([r for r in scored if r[0].trainedVerse]))
-    joined = joinVersePhrases(scored)
-    if joined:
-        refLen = sum(len(s.text) for s, _, _ in joined)
-        result["verse_phrases"] = {
-            "cer": round(sum(e for _, _, e in joined) / refLen, 4) if refLen > 0 else None,
-            "num_samples": len(joined),
-            "empty_fraction": round(sum(1 for _, a, _ in joined if a == "") / len(joined), 4),
-        }
-        result["verse_phrases"].update(verseDiagnostics(joined))
+    for pieceSet in PIECE_SETS:
+        joined = joinVersePieces(scored, pieceSet)
+        if joined:
+            refLen = sum(len(s.text) for s, _, _ in joined)
+            result[pieceSet] = {
+                "cer": round(sum(e for _, _, e in joined) / refLen, 4) if refLen > 0 else None,
+                "num_samples": len(joined),
+                "empty_fraction": round(sum(1 for _, a, _ in joined if a == "") / len(joined), 4),
+            }
+            result[pieceSet].update(verseDiagnostics(joined))
     return result
 
 
-def joinVersePhrases(scored):
-    """For each trained verse that has phrase samples, joins the phrase transcripts in order and
+def joinVersePieces(scored, pieceSet):
+    """For each trained verse that has pieces in pieceSet, joins the piece transcripts in order and
     scores them against the verse's text.  Returns (verse sample, joined transcript, edits)."""
     verses = {s.verseKey: s for s, _, _ in scored if s.trainedVerse}
     pieces = {}
     for sample, asrText, _ in scored:
-        if sample.phraseNum is not None and sample.verseKey in verses:
-            pieces.setdefault(sample.verseKey, []).append((sample.phraseNum, asrText))
+        if sample.pieceSet == pieceSet and sample.verseKey in verses:
+            pieces.setdefault(sample.verseKey, []).append((sample.pieceNum, asrText))
     result = []
     for key, parts in pieces.items():
         verse = verses[key]
@@ -269,7 +302,7 @@ def seconds(sample):
 
 
 def inGroup(sample, group):
-    if sample.phraseNum is not None:
+    if sample.pieceSet is not None:
         return False
     if group == "verse":
         return sample.trainedVerse

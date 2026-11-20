@@ -41,6 +41,7 @@ type epochRow struct {
 	All       string
 	Verse     string
 	VersePhr  string // the same verses transcribed phrase by phrase, the transcripts joined
+	VerseGaps string // the same verses cut at phrases with the gaps between them included
 	Published bool
 }
 
@@ -49,6 +50,7 @@ type trainingTable struct {
 	Rows       []epochRow
 	HasVerse   bool // the "verse" group of trained verses was validated
 	HasPhrases bool // the trained verses were also transcribed phrase by phrase
+	HasGaps    bool // the trained verses were also transcribed in pieces that include the gaps
 	VerseCount int
 	StopReason string
 }
@@ -99,6 +101,7 @@ func buildTrainingTable(info trainingInfo) *trainingTable {
 			All:       cer(ep.Validation, "all"),
 			Verse:     cer(ep.Validation, "verse"),
 			VersePhr:  cer(ep.Validation, "verse_phrases"),
+			VerseGaps: cer(ep.Validation, "verse_gaps"),
 			Published: info.PublishedEpoch != nil && *info.PublishedEpoch == ep.Epoch,
 		}
 		if row.Verse != "" {
@@ -107,6 +110,9 @@ func buildTrainingTable(info trainingInfo) *trainingTable {
 		}
 		if row.VersePhr != "" {
 			table.HasPhrases = true
+		}
+		if row.VerseGaps != "" {
+			table.HasGaps = true
 		}
 		table.Rows = append(table.Rows, row)
 	}

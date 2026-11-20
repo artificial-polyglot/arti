@@ -246,6 +246,7 @@ speech_to_text:
   mms_asr: yes                 # Use Meta's multilingual MMS model (supports 1,100+ languages)
   adapter_asr: yes             # Use language-specific MMS adapter (requires prior training)
   qa_align: yes                # ASR and forced alignment with the trained model (training2); feeds the proofing and compare reports
+  qa_align_phrases: yes        # with qa_align: transcribe each verse in pieces cut at its phrases, not whole
   whisper:                     # Use OpenAI's Speech-to-Text model
     model:                     # Choose one Whisper model size
       large: yes               # Most accurate, slowest

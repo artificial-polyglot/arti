@@ -32,11 +32,13 @@ type QAAlign struct {
 	sttLang   string
 	modelType string
 	testament request.Testament
+	phrases   bool // transcribe each verse in pieces cut at its phrases, see pieces.go
 	s3Client  s3_datastore.S3Client
 	mmsAsrPy  *stdio_exec.StdioExec
 }
 
-func NewQAAlign(ctx context.Context, conn db.DBAdapter, lang string, sttLang string, modelType string, testament request.Testament) QAAlign {
+func NewQAAlign(ctx context.Context, conn db.DBAdapter, lang string, sttLang string, modelType string,
+	testament request.Testament, phrases bool) QAAlign {
 	var a QAAlign
 	a.ctx = ctx
 	a.conn = conn
@@ -44,6 +46,7 @@ func NewQAAlign(ctx context.Context, conn db.DBAdapter, lang string, sttLang str
 	a.sttLang = sttLang
 	a.modelType = modelType // mms_adapters | wav2vec2ctc | mms
 	a.testament = testament
+	a.phrases = phrases
 	return a
 }
 
@@ -68,6 +71,16 @@ func (a *QAAlign) ProcessFiles() *log.Status {
 	status = a.conn.UpdateASRLanguage(lang)
 	if status != nil {
 		return status
+	}
+	if a.phrases {
+		hasPhrases, status1 := hasPhrasesTable(a.conn)
+		if status1 != nil {
+			return status1
+		}
+		if !hasPhrases {
+			return log.ErrorNoErr(a.ctx, 400, "speech_to_text qa_align_phrases is set, but the database has no phrases table. "+
+				"It is made by training2 with sample_type phrase.")
+		}
 	}
 
 	bucket := os.Getenv("FCBH_MODELS_BUCKET")
@@ -150,35 +163,61 @@ func (a *QAAlign) processFile(file generic.InputFile, tempDir string) *log.Statu
 		if status != nil {
 			return status
 		}
+		if a.phrases {
+			phrases, status1 := selectChapterPhrases(a.conn, file.BookId, file.Chapter)
+			if status1 != nil {
+				return status1
+			}
+			audioFiles = versePieces(audioFiles, phrases)
+		}
 		audioFiles, status = ffmpeg.ChopByTimestamp(a.ctx, tempDir, wavFile, audioFiles)
 		if status != nil {
 			return status
 		}
 	}
-	audioFiles = FilterToLongVerses(a.ctx, audioFiles)
-	for _, ts := range audioFiles {
-		log.Info(a.ctx, ts.BookId, ts.ChapterNum, ts.VerseStr, "sid:", ts.ScriptId)
-		var request FARequest
-		request.ScriptId = ts.ScriptId
-		request.AudioPath = ts.AudioVerseWav
-		request.BeginTS = ts.BeginTS
-		request.ReferenceText = ts.Text
-		content, err := json.Marshal(request)
-		if err != nil {
-			return log.Error(a.ctx, 500, err, "Could not Marshal FARequest")
+	verses := FilterLongClips(a.ctx, groupByVerse(audioFiles))
+	for _, clips := range verses {
+		ts := clips[0]
+		log.Info(a.ctx, ts.BookId, ts.ChapterNum, ts.VerseStr, "sid:", ts.ScriptId, "pieces:", len(clips))
+		var results []QAAlignResult
+		for _, clip := range clips {
+			result, status1 := a.transcribe(clip)
+			if status1 != nil {
+				return status1
+			}
+			results = append(results, result)
 		}
-		//log.Info(a.ctx, request, ts.BeginTS, ts.EndTS)
-		response, status1 := a.mmsAsrPy.Process(string(content))
-		if status1 != nil {
-			return status1
-		}
-		status = ProcessFAResults(a.conn, request, response)
+		request := FARequest{ScriptId: ts.ScriptId, BeginTS: ts.BeginTS}
+		status = processAlignResult(a.conn, request, mergePieceResults(ts.BeginTS, clips, results))
 		if status != nil {
 			return status
 		}
-		//log.Info(a.ctx, "finished", ts.BookId, ts.ChapterNum, ts.VerseStr, "sid:", ts.ScriptId)
 	}
 	return nil
+}
+
+// transcribe sends one clip and its text to qa_align.py, which returns the ASR transcript and the
+// forced alignment of the text, with char times relative to the start of the clip.
+func (a *QAAlign) transcribe(clip db.Audio) (QAAlignResult, *log.Status) {
+	var result QAAlignResult
+	var request FARequest
+	request.ScriptId = clip.ScriptId
+	request.AudioPath = clip.AudioVerseWav
+	request.BeginTS = clip.BeginTS
+	request.ReferenceText = clip.Text
+	content, err := json.Marshal(request)
+	if err != nil {
+		return result, log.Error(a.ctx, 500, err, "Could not Marshal FARequest")
+	}
+	response, status := a.mmsAsrPy.Process(string(content))
+	if status != nil {
+		return result, status
+	}
+	err = json.Unmarshal([]byte(response), &result)
+	if err != nil {
+		return result, log.Error(a.ctx, 500, err, "Could not unmarshal qa_align.py result")
+	}
+	return result, nil
 }
 
 func (a *QAAlign) selectScriptLine(scriptLine string) (db.Audio, *log.Status) {
@@ -197,19 +236,26 @@ func (a *QAAlign) selectScriptLine(scriptLine string) (db.Audio, *log.Status) {
 	return rec, nil
 }
 
-// FilterToLongVerses removes verses that are longer than 20 seconds long.  This removes 10% of the
-// verses.  This should NOT be done with production use. But, for testing, it enables speech to text
-// processes to be run on a Mac using the MPS GPU.
-func FilterToLongVerses(ctx context.Context, verses []db.Audio) []db.Audio {
-	const mpsMaxVerseSec = 20.0
+// FilterLongClips removes verses that have a clip longer than 20 seconds.  verses holds the clips
+// of each verse: one clip when it is transcribed whole, which removes 10% of the verses, or its
+// pieces with qa_align_phrases, which removes few.  This should NOT be done with production use.
+// But, for testing, it enables speech to text processes to be run on a Mac using the MPS GPU.
+func FilterLongClips(ctx context.Context, verses [][]db.Audio) [][]db.Audio {
+	const mpsMaxClipSec = 20.0
 	if runtime.GOOS == "darwin" && runtime.GOARCH == "arm64" {
-		var kept []db.Audio
-		for _, v := range verses {
-			if v.EndTS-v.BeginTS <= mpsMaxVerseSec {
-				kept = append(kept, v)
+		var kept [][]db.Audio
+		for _, clips := range verses {
+			short := true
+			for _, c := range clips {
+				if c.EndTS-c.BeginTS > mpsMaxClipSec {
+					short = false
+				}
+			}
+			if short {
+				kept = append(kept, clips)
 			}
 		}
-		log.Info(ctx, "Mac/MPS: skipped", len(verses)-len(kept), "verses longer than", mpsMaxVerseSec, "secs")
+		log.Info(ctx, "Mac/MPS: skipped", len(verses)-len(kept), "verses with a clip longer than", mpsMaxClipSec, "secs")
 		verses = kept
 	}
 	return verses
