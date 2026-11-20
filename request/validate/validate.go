@@ -1,21 +1,27 @@
 package validate
 
 import (
+	"slices"
 	"strings"
 
+	"github.com/artificial-polyglot/arti/books"
 	"github.com/artificial-polyglot/arti/request"
 )
 
 func (r *RequestValidator) Validate(req *request.Request) {
 	r.checkRequired(req)
+	r.checkOutput(&req.Output)
 	r.checkTestament(&req.Testament)
+	r.checkDetail(&req.Detail)
+	r.checkDatabase(req)
 	r.checkAudioData(&req.AudioData)
 	r.checkTextData(&req.TextData)
-	r.checkSpeechToText(&req.SpeechToText)
-	r.checkSTTDecoder(&req.STTDecoder)
-	r.checkDetail(&req.Detail)
 	r.checkTimestamps(&req.Timestamps)
-	r.checkTraining(&req.Training, &req.Training2)
+	r.checkTraining2(&req.Training2)
+	r.checkTraining(&req.Training)
+	r.checkSpeechToText(&req.SpeechToText)
+	r.checkSTTDecoder(&req.STTDecoder) // exoerimental
+	r.checkSTTFilters(&req.STTFilters)
 	r.checkCompareChoice(&req.Compare.CompareSettings.DoubleQuotes, "DoubleQuotes")
 	r.checkCompareChoice(&req.Compare.CompareSettings.Apostrophe, "Apostrophe")
 	r.checkCompareChoice(&req.Compare.CompareSettings.Hyphen, "Hyphen")
@@ -24,13 +30,13 @@ func (r *RequestValidator) Validate(req *request.Request) {
 
 func (r *RequestValidator) checkRequired(req *request.Request) {
 	if req.DatasetName == `` {
-		r.errors = append(r.errors, `Required field dataset_name is empty`)
+		r.add(`Required field dataset_name is empty`)
 	}
 	if req.BibleId == `` && req.LanguageISO == `` {
-		r.errors = append(r.errors, `Required field bible_id: or language_iso: is empty`)
+		r.add(`Required field bible_id: or language_iso: is empty`)
 	}
 	if req.Username == `` {
-		r.errors = append(r.errors, `Required field username: is empty`)
+		r.add(`Required field username: is empty`)
 	}
 	req.DatasetName = strings.Replace(req.DatasetName, ` `, `_`, -1)
 	if req.Compare.BaseDataset != `` {
@@ -38,11 +44,49 @@ func (r *RequestValidator) checkRequired(req *request.Request) {
 	}
 }
 
+func (r *RequestValidator) checkOutput(req *request.Output) {
+	// all reports can be true or false, there is nothing to check
+}
+
 func (r *RequestValidator) checkTestament(req *request.Testament) {
 	if !req.OT && !req.NT && len(req.NTBooks) == 0 && len(req.OTBooks) == 0 {
 		req.OT = true
 		req.NT = true
 	}
+	for _, b := range req.OTBooks {
+		if !slices.Contains(books.BookOT, b) {
+			r.add("OT Book Id " + b + " is not known.")
+		}
+	}
+	for _, b := range req.NTBooks {
+		if !slices.Contains(books.BookNT, b) {
+			r.add("NT Book Id " + b + " is not known.")
+		}
+	}
+}
+
+func (r *RequestValidator) checkDetail(req *request.Detail) {
+	if !req.Lines && !req.Verses {
+		req.Verses = true
+	}
+	req.Words = true
+}
+
+func (r *RequestValidator) checkDatabase(req *request.Request) {
+	if req.IsNew {
+		if req.Database.File != `` || req.Database.AWSS3 != `` {
+			r.add("When request IsNew, database must be blank.")
+		}
+	} else {
+		if req.Database.File == `` && req.Database.AWSS3 == `` {
+			r.add("When request IsNew=false, database must be filled in.")
+		}
+	}
+	if req.Database.File != `` && req.Database.AWSS3 != `` {
+		r.add("The can be only one database source and one file.")
+	}
+	// TBD validate file
+	// TBD validate awss3
 }
 
 // checkAudioData Is checking that no more than one item is selected.
@@ -70,12 +114,11 @@ func (r *RequestValidator) checkAudioData(req *request.AudioData) {
 	if count == 0 {
 		req.NoAudio = true
 	} else if count > 1 {
-		r.errors = append(r.errors, "Only 1 field can be set on AudioData")
+		r.add("Only 1 source field can be set on AudioData")
 	}
+	// TBD validate sources esp awss3
 }
 
-// checkTextData Is checking that no more than one item is selected.
-// if none are selected, it will set the default: NoAudio
 func (r *RequestValidator) checkTextData(req *request.TextData) {
 	var count int
 	if req.BibleBrain.TextUSXEdit {
@@ -99,7 +142,78 @@ func (r *RequestValidator) checkTextData(req *request.TextData) {
 	if count == 0 {
 		req.NoText = true
 	} else if count > 1 {
-		r.errors = append(r.errors, "Only 1 field can be set on TextData")
+		r.add("Only 1 source field can be set on TextData")
+	}
+}
+
+func (r *RequestValidator) checkTimestamps(req *request.Timestamps) {
+	var count int
+	if req.BibleBrain {
+		count += 1
+	}
+	if req.MMSFAVerse {
+		count += 1
+	}
+	if req.MMSAlign {
+		count += 1
+	}
+	if count == 0 {
+		req.NoTimestamps = true
+	} else if count > 1 {
+		r.add("Only 1 source field can be set on Timestamps")
+	}
+}
+
+func (r *RequestValidator) checkTraining2(req *request.Training2) {
+	if req.NumEpochs == 0 {
+		req.NoTraining = true
+	} else {
+		if req.ModelBase == `` {
+			r.add("model_base is required in Training2")
+		}
+		if req.SampleType == `` {
+			r.add("sample_type is required in Training2")
+		}
+		if req.FAPrunePct == 0 {
+			r.add("fa_prune_pct is required in Training2")
+		}
+		if req.BatchMB == 0 {
+			r.add("batch_mb is required in Training2")
+		}
+		if req.LearningRate == 0.0 {
+			r.add("learning_rate is required in Training2")
+		}
+		if req.WarmupPct == 0.0 {
+			r.add("warmup_pct is required in Training2")
+		}
+		if req.GradNormMax == 0.0 {
+			r.add("grad_norm_max is required in Training2")
+		}
+		if req.MinAudioSec == 0.0 {
+			r.add("min_audio_sec is required in Training2")
+		}
+		if req.LoggingSteps == 0 {
+			r.add("logging_steps is required in Training2")
+		}
+	}
+}
+
+func (r *RequestValidator) checkTraining(req *request.Training) {
+	if req.MMSAdapter.NumEpochs == 0 {
+		req.NoTraining = true
+	} else {
+		if req.MMSAdapter.BatchMB == 0 {
+			r.add("batch_mb is required in Training")
+		}
+		if req.MMSAdapter.LearningRate == 0 {
+			r.add("learning_rate is required in Training")
+		}
+		if req.MMSAdapter.WarmupPct == 0 {
+			r.add("warmup_pct is required in Training")
+		}
+		if req.MMSAdapter.GradNormMax == 0 {
+			r.add("grad_norm_max is required in Training")
+		}
 	}
 }
 
@@ -111,16 +225,16 @@ func (r *RequestValidator) checkSpeechToText(req *request.SpeechToText) {
 	if req.MMSAdapter {
 		count += 1
 	}
-	if req.MMSASRAlign {
-		count += 1
-	}
 	if req.QAAlign {
 		count += 1
 	}
 	if count == 0 {
 		req.NoSpeechToText = true
 	} else if count > 1 {
-		r.errors = append(r.errors, "Only 1 field can be set on SpeechToText")
+		r.add("Only 1 source field can be set on SpeechToText")
+	}
+	if req.QAAlignPhrases && !req.QAAlign {
+		r.add("speech_to_text qa_align_phrases requires qa_align")
 	}
 }
 
@@ -141,51 +255,12 @@ func (r *RequestValidator) checkSTTDecoder(req *request.STTDecoder) {
 	if count == 0 {
 		req.NoSTTDecoder = true
 	} else if count > 1 {
-		r.errors = append(r.errors, "Only 1 field can be set on STTDecoder")
+		r.add("Only source 1 field can be set on STTDecoder")
 	}
 }
 
-func (r *RequestValidator) checkDetail(req *request.Detail) {
-	if !req.Lines && !req.Words && !req.Verses {
-		req.Lines = true
-	}
-}
-
-func (r *RequestValidator) checkTimestamps(req *request.Timestamps) {
-	var count int
-	if req.BibleBrain {
-		count += 1
-	}
-	if req.MMSFAVerse {
-		count += 1
-	}
-	if req.MMSAlign {
-		count += 1
-	}
-	if count == 0 {
-		req.NoTimestamps = true
-	} else if count > 1 {
-		r.errors = append(r.errors, "Only 1 field can be set on Timestamps")
-	}
-}
-
-// defaultFAPrunePct is the percent of verses, lowest minimum word fa_score first,
-// that wav2vec2 training excludes when training2 fa_prune_pct is not set.
-const defaultFAPrunePct = 14.0
-
-func (r *RequestValidator) checkTraining(req *request.Training, req2 *request.Training2) {
-	var count int
-	if req.MMSAdapter.NumEpochs != 0 {
-		count += 1
-	}
-	if count == 0 {
-		req.NoTraining = true
-	} else if count > 1 {
-		r.errors = append(r.errors, "Only 1 field can be set on Training")
-	}
-	if req2.NumEpochs != 0 && req2.FAPrunePct == 0 {
-		req2.FAPrunePct = defaultFAPrunePct
-	}
+func (r *RequestValidator) checkSTTFilters(req *request.STTFilters) {
+	// Each filter is just on and off, there is nothing to validate
 }
 
 func (r *RequestValidator) checkCompareChoice(req *request.CompareChoice, fieldName string) {

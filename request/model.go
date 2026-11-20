@@ -21,7 +21,7 @@ type Request struct {
 	Database     Database     `yaml:"database,omitempty" json:"database,omitempty"`
 	AudioData    AudioData    `yaml:"audio_data,omitempty" json:"audio_data,omitempty"`
 	TextData     TextData     `yaml:"text_data,omitempty" json:"text_data,omitempty"`
-	SheetColumns SheetColumns `yaml:"sheet_columns,omitempty" json:"sheet_columns,omitempty"`
+	SheetColumns SheetColumns `yaml:"sheet_columns,omitempty" json:"sheet_columns,omitempty"` // experimental
 	Timestamps   Timestamps   `yaml:"timestamps,omitempty" json:"timestamps,omitempty"`
 	Training2    Training2    `yaml:"training2,omitempty" json:"training2,omitempty"`
 	Training     Training     `yaml:"training,omitempty" json:"training,omitempty"`
@@ -48,10 +48,9 @@ func GetTestUser() string {
 }
 
 type Output struct {
-	//	Directory      string `yaml:"directory" json:"directory"`
-	CSV            bool `yaml:"csv,omitempty" json:"csv,omitempty"`
-	JSON           bool `yaml:"json,omitempty" json:"json,omitempty"`
-	Sqlite         bool `yaml:"sqlite,omitempty" json:"sqlite,omitempty"`
+	CSV            bool `yaml:"csv,omitempty" json:"csv,omitempty"`       // to be deleted
+	JSON           bool `yaml:"json,omitempty" json:"json,omitempty"`     // to be deleted
+	Sqlite         bool `yaml:"sqlite,omitempty" json:"sqlite,omitempty"` // to be deleted
 	CompareReport  bool `yaml:"compare_report,omitempty" json:"compare_report,omitempty"`
 	ProofingReport bool `yaml:"proofing_report,omitempty" json:"proofing_report,omitempty"`
 	TimestampData  bool `yaml:"timestamp_data,omitempty" json:"timestamp_data,omitempty"`
@@ -234,6 +233,13 @@ func (t MediaType) IsFrom(ttype string) bool {
 	return result
 }
 
+type Timestamps struct {
+	BibleBrain   bool `yaml:"bible_brain,omitempty" json:"bible_brain,omitempty"`
+	MMSFAVerse   bool `yaml:"mms_fa_verse,omitempty" json:"mms_fa_verse,omitempty"`
+	MMSAlign     bool `yaml:"mms_align,omitempty" json:"mms_align,omitempty"`
+	NoTimestamps bool `yaml:"no_timestamps,omitempty" json:"no_timestamps,omitempty"`
+}
+
 type Training2 struct {
 	RedoTraining bool    `yaml:"redo_training,omitempty" json:"redo_training,omitempty"`
 	ModelBase    string  `yaml:"model_base,omitempty" json:"model_base,omitempty"`
@@ -267,8 +273,9 @@ type MMSAdapter struct {
 type SpeechToText struct {
 	MMS            bool `yaml:"mms_asr,omitempty" json:"mms_asr,omitempty"`
 	MMSAdapter     bool `yaml:"adapter_asr,omitempty" json:"adapter_asr,omitempty"`
-	MMSASRAlign    bool `yaml:"mms_asr_align,omitempty" json:"mms_asr_align,omitempty"`
+	MMSASRAlign    bool `yaml:"mms_asr_align,omitempty" json:"mms_asr_align,omitempty"` // to be deleted
 	QAAlign        bool `yaml:"qa_align,omitempty" json:"qa_align,omitempty"`
+	QAAlignPhrases bool `yaml:"qa_align_phrases,omitempty" json:"qa_align_phrases,omitempty"` // qa_align cuts verses at their phrases
 	NoSpeechToText bool `yaml:"no_speech_to_text,omitempty" json:"no_speech_to_text,omitempty"`
 }
 
@@ -306,13 +313,6 @@ type Detail struct {
 	Lines  bool `yaml:"lines,omitempty" json:"lines,omitempty"`
 	Verses bool `yaml:"verses,omitempty" json:"verses,omitempty"`
 	Words  bool `yaml:"words,omitempty" json:"words,omitempty"`
-}
-
-type Timestamps struct {
-	BibleBrain   bool `yaml:"bible_brain,omitempty" json:"bible_brain,omitempty"`
-	MMSFAVerse   bool `yaml:"mms_fa_verse,omitempty" json:"mms_fa_verse,omitempty"`
-	MMSAlign     bool `yaml:"mms_align,omitempty" json:"mms_align,omitempty"`
-	NoTimestamps bool `yaml:"no_timestamps,omitempty" json:"no_timestamps,omitempty"`
 }
 
 //type AudioProof struct {

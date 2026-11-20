@@ -2,7 +2,7 @@ package validate
 
 import (
 	"context"
-	"fmt"
+	"encoding/json"
 	"os"
 	"strings"
 	"testing"
@@ -10,22 +10,38 @@ import (
 	"github.com/artificial-polyglot/arti/request/decode"
 )
 
+// TestRequestYamlFile decodes the documented request template, validates it, and checks that
+// encoding to YAML and decoding again gives the same request.
 func TestRequestYamlFile(t *testing.T) {
 	content, err := os.ReadFile(`request_test.yaml`)
 	if err != nil {
-		panic(err)
+		t.Fatal(err)
 	}
 	req, status := decode.Decode(context.Background(), content)
 	if status != nil {
 		t.Fatal(status)
 	}
-	yaml, status := decode.Encode(context.Background(), "yaml", req)
+	if errs := validateRequest(&req); len(errs) > 0 {
+		t.Fatal(strings.Join(errs, "\n"))
+	}
+	yaml1, status := decode.Encode(context.Background(), "yaml", req)
 	if status != nil {
 		t.Fatal(status)
 	}
-	fmt.Println(yaml)
+	again, status := decode.Decode(context.Background(), []byte(yaml1))
+	if status != nil {
+		t.Fatal(status)
+	}
+	yaml2, status := decode.Encode(context.Background(), "yaml", again)
+	if status != nil {
+		t.Fatal(status)
+	}
+	if yaml1 != yaml2 {
+		t.Errorf("YAML changed on a round trip:\n%s\n---\n%s", yaml1, yaml2)
+	}
 }
 
+// TestParser sets every field in YAML and checks that each one decodes.
 func TestParser(t *testing.T) {
 	var test1 = `is_new: Yes
 dataset_name: Test1  # should be a unique name
@@ -39,11 +55,17 @@ output:
   csv: Yes
   json: Yes
   sqlite: Yes
+  compare_report: Yes
+  proofing_report: Yes
+  timestamp_data: Yes
 testament:
-  ot: 
+  ot:
   ot_books: [GEN,EXO,LEV,NUM,DEU]
   nt: Yes
   nt_books: []
+database:
+  aws_s3: s3://bucket/path/Test1.db
+  file: /Users/who/Test1.db
 audio_data:
   bible_brain:
     mp3_64: Yes
@@ -53,8 +75,8 @@ audio_data:
   aws_s3: http://west1/path
   post: Yes
   no_audio: Yes
-text_data: 
-  bible_brain: 
+text_data:
+  bible_brain:
     text_usx_edit: Yes
     text_plain_edit: Yes
     text_plain: Yes
@@ -64,47 +86,71 @@ text_data:
   no_text: Yes
 timestamps:
   bible_brain: yes
-  aeneas: yes
-  ts_bucket: yes
   mms_fa_verse: yes
   mms_align: yes
   no_timestamps: yes
+training2:
+  redo_training: yes
+  model_base: facebook/mms-1b
+  sample_type: phrase
+  fa_prune_pct: 5.5
+  batch_mb: 4
+  num_epochs: 32
+  learning_rate: 9e-05
+  warmup_pct: 5
+  grad_norm_max: 0.4
+  min_audio_sec: 1.5
+  use_bf16: yes
+  logging_steps: 50
+  no_training: yes
+training:
+  redo_training: yes
+  mms_adapter:
+    batch_mb: 4
+    num_epochs: 16
+    learning_rate: 1e-3
+    warmup_pct: 12.0
+    grad_norm_max: 0.4
+  no_training: yes
 speech_to_text:
   mms_asr: Yes
-  whisper:
-    model: 
-      large: Yes
-      medium: Yes
-      small: Yes
-      base: Yes
-      tiny: Yes
+  adapter_asr: Yes
+  qa_align: Yes
   no_speech_to_text: Yes
+stt_decoder:
+  greedy: yes
+  simple: yes
+  hotwords: yes
+  kenlm: yes
+  no_stt_decoder: yes
+stt_filters:
+  space_hyphen: yes
+  fa_boundary: yes
+  char_pairs: yes
+  hallucinations: yes
+  missing_words: yes
 detail:
   lines: yes
+  verses: yes
   words: yes
-audio_encoding:
-  mfcc: yes
-  no_encoding: yes
-text_encoding:
-  fast_text: yes
-  no_encoding: yes
 compare:
   html_report: yes
   base_dataset: UseProject1
+  gordon_filter: 4
   compare_settings:
     lower_case: yes
     remove_prompt_chars: yes
     remove_punctuation: yes
-    double_quotes: 
+    double_quotes:
       remove: yes
       normalize: yes
-    apostrophe: 
+    apostrophe:
       remove: yes
       normalize: yes
-    hyphen: 
+    hyphen:
       remove: yes
       normalize: yes
-    diacritical_marks: 
+    diacritical_marks:
       remove: yes
       normalize_nfc: yes
       normalize_nfd: yes
@@ -114,61 +160,103 @@ compare:
 	if status != nil {
 		t.Fatal(status)
 	}
-	_, _ = decode.Encode(context.Background(), "yaml", req)
-	var boolTests = []bool{
-		req.Output.CSV,
-		req.Output.JSON,
-		req.Output.Sqlite,
-		//req.Testament.OT,
-		req.Testament.NT,
-		req.AudioData.BibleBrain.MP3_64,
-		req.AudioData.BibleBrain.MP3_16,
-		req.AudioData.BibleBrain.OPUS,
-		req.AudioData.NoAudio,
-		req.TextData.BibleBrain.TextUSXEdit,
-		req.TextData.BibleBrain.TextPlainEdit,
-		req.TextData.BibleBrain.TextPlain,
-		req.TextData.NoText,
-		req.Timestamps.BibleBrain,
-		req.Timestamps.MMSFAVerse,
-		req.Timestamps.MMSAlign,
-		req.Timestamps.NoTimestamps,
-		req.SpeechToText.MMS,
-		req.SpeechToText.NoSpeechToText,
-		req.Detail.Lines,
-		req.Detail.Words,
-		req.Compare.HTMLReport,
-		req.Compare.CompareSettings.LowerCase,
-		req.Compare.CompareSettings.RemovePromptChars,
-		req.Compare.CompareSettings.RemovePunctuation,
-		req.Compare.CompareSettings.DoubleQuotes.Remove,
-		req.Compare.CompareSettings.DoubleQuotes.Normalize,
-		req.Compare.CompareSettings.Apostrophe.Remove,
-		req.Compare.CompareSettings.Apostrophe.Normalize,
-		req.Compare.CompareSettings.Hyphen.Remove,
-		req.Compare.CompareSettings.Hyphen.Normalize,
-		req.Compare.CompareSettings.DiacriticalMarks.Remove,
-		req.Compare.CompareSettings.DiacriticalMarks.NormalizeNFC,
-		req.Compare.CompareSettings.DiacriticalMarks.NormalizeNFD,
-		req.Compare.CompareSettings.DiacriticalMarks.NormalizeNFKC,
-		req.Compare.CompareSettings.DiacriticalMarks.NormalizeNFKD}
-	for i, item := range boolTests {
+	if _, status = decode.Encode(context.Background(), "yaml", req); status != nil {
+		t.Fatal(status)
+	}
+	cs := req.Compare.CompareSettings
+	var boolTests = map[string]bool{
+		"is_new":                          req.IsNew,
+		"output.csv":                      req.Output.CSV,
+		"output.json":                     req.Output.JSON,
+		"output.sqlite":                   req.Output.Sqlite,
+		"output.compare_report":           req.Output.CompareReport,
+		"output.proofing_report":          req.Output.ProofingReport,
+		"output.timestamp_data":           req.Output.TimestampData,
+		"testament.nt":                    req.Testament.NT,
+		"audio_data.mp3_64":               req.AudioData.BibleBrain.MP3_64,
+		"audio_data.mp3_16":               req.AudioData.BibleBrain.MP3_16,
+		"audio_data.opus":                 req.AudioData.BibleBrain.OPUS,
+		"audio_data.no_audio":             req.AudioData.NoAudio,
+		"text_data.text_usx_edit":         req.TextData.BibleBrain.TextUSXEdit,
+		"text_data.text_plain_edit":       req.TextData.BibleBrain.TextPlainEdit,
+		"text_data.text_plain":            req.TextData.BibleBrain.TextPlain,
+		"text_data.no_text":               req.TextData.NoText,
+		"timestamps.bible_brain":          req.Timestamps.BibleBrain,
+		"timestamps.mms_fa_verse":         req.Timestamps.MMSFAVerse,
+		"timestamps.mms_align":            req.Timestamps.MMSAlign,
+		"timestamps.no_timestamps":        req.Timestamps.NoTimestamps,
+		"training2.redo_training":         req.Training2.RedoTraining,
+		"training2.use_bf16":              req.Training2.UseBF16,
+		"training2.no_training":           req.Training2.NoTraining,
+		"training.redo_training":          req.Training.RedoTraining,
+		"training.no_training":            req.Training.NoTraining,
+		"speech_to_text.mms_asr":          req.SpeechToText.MMS,
+		"speech_to_text.adapter_asr":      req.SpeechToText.MMSAdapter,
+		"speech_to_text.qa_align":         req.SpeechToText.QAAlign,
+		"speech_to_text.no_speech":        req.SpeechToText.NoSpeechToText,
+		"stt_decoder.greedy":              req.STTDecoder.Greedy,
+		"stt_decoder.simple":              req.STTDecoder.Simple,
+		"stt_decoder.hotwords":            req.STTDecoder.Hotwords,
+		"stt_decoder.kenlm":               req.STTDecoder.Kenlm,
+		"stt_decoder.no_stt_decoder":      req.STTDecoder.NoSTTDecoder,
+		"stt_filters.space_hyphen":        req.STTFilters.SpaceHyphen,
+		"stt_filters.fa_boundary":         req.STTFilters.FABoundary,
+		"stt_filters.char_pairs":          req.STTFilters.CharPairs,
+		"stt_filters.hallucinations":      req.STTFilters.Hallucinations,
+		"stt_filters.missing_words":       req.STTFilters.MissingWords,
+		"detail.lines":                    req.Detail.Lines,
+		"detail.verses":                   req.Detail.Verses,
+		"detail.words":                    req.Detail.Words,
+		"compare.html_report":             req.Compare.HTMLReport,
+		"compare.lower_case":              cs.LowerCase,
+		"compare.remove_prompt_chars":     cs.RemovePromptChars,
+		"compare.remove_punctuation":      cs.RemovePunctuation,
+		"compare.double_quotes.remove":    cs.DoubleQuotes.Remove,
+		"compare.double_quotes.normalize": cs.DoubleQuotes.Normalize,
+		"compare.apostrophe.remove":       cs.Apostrophe.Remove,
+		"compare.apostrophe.normalize":    cs.Apostrophe.Normalize,
+		"compare.hyphen.remove":           cs.Hyphen.Remove,
+		"compare.hyphen.normalize":        cs.Hyphen.Normalize,
+		"compare.diacritical.remove":      cs.DiacriticalMarks.Remove,
+		"compare.diacritical.nfc":         cs.DiacriticalMarks.NormalizeNFC,
+		"compare.diacritical.nfd":         cs.DiacriticalMarks.NormalizeNFD,
+		"compare.diacritical.nfkc":        cs.DiacriticalMarks.NormalizeNFKC,
+		"compare.diacritical.nfkd":        cs.DiacriticalMarks.NormalizeNFKD,
+	}
+	for name, item := range boolTests {
 		if !item {
-			t.Error(`The`, i, `th item should be true, but is not`)
+			t.Errorf("%s should be true, but is not", name)
 		}
 	}
-	var strs = []string{req.DatasetName,
-		req.BibleId,
-		req.Username,
-		req.AudioData.File,
-		req.AudioData.AWSS3,
-		req.TextData.File,
-		req.TextData.AWSS3,
-		req.Compare.BaseDataset}
-	for i, item := range strs {
+	var strs = map[string]string{
+		"dataset_name":         req.DatasetName,
+		"bible_id":             req.BibleId,
+		"username":             req.Username,
+		"database.aws_s3":      req.Database.AWSS3,
+		"database.file":        req.Database.File,
+		"audio_data.file":      req.AudioData.File,
+		"audio_data.aws_s3":    req.AudioData.AWSS3,
+		"text_data.file":       req.TextData.File,
+		"text_data.aws_s3":     req.TextData.AWSS3,
+		"training2.model_base": req.Training2.ModelBase,
+		"training2.sample":     req.Training2.SampleType,
+		"compare.base_dataset": req.Compare.BaseDataset,
+	}
+	for name, item := range strs {
 		if len(item) == 0 {
-			t.Error(`The`, i, `th item should have a value, but is empty`)
+			t.Errorf("%s should have a value, but is empty", name)
 		}
+	}
+	tr := req.Training2
+	if tr.FAPrunePct != 5.5 || tr.BatchMB != 4 || tr.NumEpochs != 32 || tr.LearningRate != 9e-05 ||
+		tr.WarmupPct != 5 || tr.GradNormMax != 0.4 || tr.MinAudioSec != 1.5 || tr.LoggingSteps != 50 {
+		t.Errorf("training2 numbers did not decode: %+v", tr)
+	}
+	if req.Training.MMSAdapter.NumEpochs != 16 || req.Training.MMSAdapter.LearningRate != 1e-3 {
+		t.Errorf("training mms_adapter numbers did not decode: %+v", req.Training.MMSAdapter)
+	}
+	if req.Compare.GordonFilter != 4 {
+		t.Errorf("gordon_filter should be 4, not %d", req.Compare.GordonFilter)
 	}
 	if len(req.Testament.OTBooks) != 5 {
 		t.Error(`OTBooks should have a length of 5, not`, len(req.Testament.OTBooks))
@@ -184,10 +272,18 @@ compare:
 	}
 }
 
+func TestParserRejectsUnknownField(t *testing.T) {
+	_, status := decode.Decode(context.Background(), []byte("dataset_name: test\nwhisper: yes\n"))
+	if status == nil {
+		t.Error("expected an error for the unknown field whisper")
+	}
+}
+
 func TestProcessAllowsBibleBrainTimestampsWithoutText(t *testing.T) {
 	yaml := `dataset_name: test
 bible_id: TESTBIBLE
 username: tester
+is_new: yes
 timestamps:
   bible_brain: true
 audio_data:
@@ -198,8 +294,37 @@ audio_data:
 	if status != nil {
 		t.Fatalf("expected no error, got: %v", status)
 	}
-	errors := ValidateRequest(context.Background(), &req)
-	if len(errors) > 0 {
-		t.Fatalf("expected no error, got: %v", strings.Join(errors, "\n"))
+	if errs := validateRequest(&req); len(errs) > 0 {
+		t.Fatalf("expected no error, got: %v", strings.Join(errs, "\n"))
+	}
+}
+
+// TestValidateAllWASM passes JSON in, as runner_page.js does.
+func TestValidateAllWASM(t *testing.T) {
+	good, err := json.Marshal(validRequest())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if errs := ValidateAllWASM(good); len(errs) > 0 {
+		t.Errorf("expected no error, got:\n%s", strings.Join(errs, "\n"))
+	}
+
+	bad := validRequest()
+	bad.Username = ""
+	bad.SpeechToText.MMS = true
+	badJSON, err := json.Marshal(bad)
+	if err != nil {
+		t.Fatal(err)
+	}
+	errs := ValidateAllWASM(badJSON)
+	for _, want := range []string{"username: is empty", "Only 1 source field can be set on SpeechToText"} {
+		if !containsError(errs, want) {
+			t.Errorf("expected an error containing %q, got:\n%s", want, strings.Join(errs, "\n"))
+		}
+	}
+
+	errs = ValidateAllWASM([]byte(`{"dataset_name": `))
+	if len(errs) != 1 {
+		t.Errorf("expected one JSON error, got %v", errs)
 	}
 }

@@ -6,41 +6,29 @@ import (
 	"github.com/artificial-polyglot/arti/request"
 )
 
-func (r *RequestValidator) Prereq(req *request.Request) {
-	if req.Timestamps.MMSAlign {
-		req.Detail.Words = true
-	}
-}
-
 func (r *RequestValidator) Depend(req request.Request) {
 	if req.Database.AWSS3 != "" {
 		if req.IsNew {
-			r.errors = append(r.errors, `When database.aws_s3 is set, is_new must be false`)
+			r.add(`When database.aws_s3 is set, is_new must be false`)
 		}
 	}
 	if !req.Timestamps.NoTimestamps {
 		if req.AudioData.NoAudio {
-			r.errors = append(r.errors, `Timestamps are requested, but there is no audio`)
+			r.add(`Timestamps are requested, but there is no audio`)
 		}
 		if req.TextData.NoText && !req.Timestamps.BibleBrain {
-			r.errors = append(r.errors, `Timestamps are requested, but there is no text`)
-			// The need for text is not a real requirement, but the system is coded to store timestamps
-			// in the scripts table, and it cannot do this unless there is text.  If this becomes
-			// a problem the system could be changed to insert timestamp data without text.
+			r.add(`Timestamps are requested, but there is no text`)
 		}
 	}
 	if req.Timestamps.MMSFAVerse || req.Timestamps.MMSAlign {
 		if req.TextData.NoText {
-			r.errors = append(r.errors, `Timestamp estimation requested, but there is no text data`)
+			r.add(`Timestamp estimation requested, but there is no text data`)
 		}
 	}
 	if !req.SpeechToText.NoSpeechToText {
 		if req.AudioData.NoAudio {
-			r.errors = append(r.errors, `Speech to Text is requested, but there is no audio`)
+			r.add(`Speech to Text is requested, but there is no audio`)
 		}
-		//if req.Timestamps.NoTimestamps {
-		//	r.errors = append(r.errors, `Speech to Text is requested, but there are no timestamps`)
-		//}
 	}
 	// The proofing and compare reports read the qa_align tables.  They come either from qa_align
 	// in this run, or from an existing database that already has qa_align results.  Any other
@@ -48,13 +36,13 @@ func (r *RequestValidator) Depend(req request.Request) {
 	reports := reportNames(req.Output)
 	if reports != `` {
 		if !req.SpeechToText.NoSpeechToText && !req.SpeechToText.QAAlign {
-			r.errors = append(r.errors, reports+` requested, but speech_to_text is not qa_align`)
+			r.add(reports + ` requested, but speech_to_text is not qa_align`)
 		} else if req.SpeechToText.NoSpeechToText && req.IsNew {
-			r.errors = append(r.errors, reports+` requested, but there is no speech_to_text qa_align and no existing dataset`)
+			r.add(reports + ` requested, but there is no speech_to_text qa_align and no existing dataset`)
 		}
 	}
 	if req.Compare.HTMLReport && req.SpeechToText.QAAlign {
-		r.errors = append(r.errors, `compare html_report cannot be used with speech_to_text qa_align; use output compare_report`)
+		r.add(`compare html_report cannot be used with speech_to_text qa_align; use output compare_report`)
 	}
 	//	if req.AudioProof.HTMLReport {
 	//		if req.IsNew {
