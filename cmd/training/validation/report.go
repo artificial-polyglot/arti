@@ -264,13 +264,13 @@ var reportTemplate = template.Must(template.New("validation").Parse(`<!doctype h
 
 {{- with .Training}}
 <h2>Training by Epoch</h2>
-<div class="meta">Validation CER after each epoch, from the trainer's greedy ASR. The pruned groups are samples that training never saw.{{if .HasVerse}} Verse is {{.VerseCount}} trained verses, each transcribed whole as the reports transcribe it; it is ideally near zero, and the published epoch is the one where it is lowest.{{end}}</div>
+<div class="meta">Validation CER after each epoch, from the trainer's greedy ASR. The pruned groups are samples that training never saw.{{if .HasVerse}} Verse is {{.VerseCount}} trained verses, each transcribed whole as the reports transcribe it; it is ideally near zero, and the published epoch is the one where it is lowest.{{end}}{{if .HasPhrases}} Verse by Phrase is the same verses with each phrase transcribed alone and the transcripts joined; when it is much lower than Verse, the errors come from hearing a whole verse at once.{{end}}</div>
 <div class="scroll">
 <table>
-<thead><tr><th>Epoch</th><th>Loss</th><th>FAScore Pruned</th><th>Silence Pruned</th><th>All Pruned</th>{{if .HasVerse}}<th>Verse</th>{{end}}</tr></thead>
+<thead><tr><th>Epoch</th><th>Loss</th><th>FAScore Pruned</th><th>Silence Pruned</th><th>All Pruned</th>{{if .HasVerse}}<th>Verse</th>{{end}}{{if .HasPhrases}}<th>Verse by Phrase</th>{{end}}</tr></thead>
 <tbody>
 {{- range .Rows}}
-<tr{{if .Published}} class="published"{{end}}><td class="num">{{.Epoch}}{{if .Published}} published{{end}}</td><td class="num">{{.Loss}}</td><td class="num">{{.FAScore}}</td><td class="num">{{.Silence}}</td><td class="num">{{.All}}</td>{{if $.Training.HasVerse}}<td class="num">{{.Verse}}</td>{{end}}</tr>
+<tr{{if .Published}} class="published"{{end}}><td class="num">{{.Epoch}}{{if .Published}} published{{end}}</td><td class="num">{{.Loss}}</td><td class="num">{{.FAScore}}</td><td class="num">{{.Silence}}</td><td class="num">{{.All}}</td>{{if $.Training.HasVerse}}<td class="num">{{.Verse}}</td>{{end}}{{if $.Training.HasPhrases}}<td class="num">{{.VersePhr}}</td>{{end}}</tr>
 {{- end}}
 </tbody>
 </table>

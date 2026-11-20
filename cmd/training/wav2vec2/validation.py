@@ -19,11 +19,19 @@ from text_normalize import normalizeText
 # use, none of their phrases pruned, each transcribed from the same clip that ASR is given.  Its
 # CER is ideally near zero, and a rise means the model has started to drop words when it hears a
 # whole verse, which the phrase groups cannot show.  It is not counted in "all".
+#
+# The "verse_phrases" result is the same verses transcribed a second way: each of the verse's phrases
+# is transcribed alone and the transcripts are joined.  Comparing it with "verse" shows whether
+# errors come from hearing a whole verse at once (then ASR on shorter pieces would avoid them) or
+# from the model itself (both are high).  Phrase samples only; it plays no part in stopping.
 
 VALIDATION_GROUPS = ("fa_score", "silence", "all", "verse")
 VALIDATION_MAX_BATCH = 64
 TRAINED_VERSE_COUNT = 500
 TRAINED_VERSE_SEED = 42     # the same verses are chosen in every run of a dataset
+WORST_VERSE_COUNT = 10      # the verses with the most edits, recorded each epoch to explain verse CER
+VERSE_LENGTH_BUCKETS = ((0, 10), (10, 20), (20, None))  # seconds of audio, for verse CER by length
+SAMPLE_RATE = 16000
 
 PHRASE_QUERY = """
     SELECT s.book_id || ' ' || s.chapter_num || ':' || s.verse_str || '.' || p.phrase_num AS ref,
@@ -55,7 +63,7 @@ VERSE_QUERY = """
 # Verses that are trained: not headings, and no part pruned.  For phrase samples, the verse must
 # have phrases and none of them pruned; for verse samples, the verse itself is not pruned.
 TRAINED_VERSE_QUERY = """
-    SELECT s.book_id || ' ' || s.chapter_num || ':' || s.verse_str AS ref,
+    SELECT s.script_id, s.book_id || ' ' || s.chapter_num || ':' || s.verse_str AS ref,
         s.audio_file, s.script_begin_ts, s.script_end_ts, GROUP_CONCAT(w.word, ' ' ORDER BY w.word_id) AS text
     FROM scripts s
     JOIN words w ON w.script_id = s.script_id
@@ -68,12 +76,16 @@ TRAINED_PHRASES = """EXISTS (SELECT 1 FROM phrases p WHERE p.script_id = s.scrip
     AND NOT EXISTS (SELECT 1 FROM phrases p WHERE p.script_id = s.script_id
         AND (p.phrase_id IN (SELECT phrase_id FROM pruned_data)
             OR p.phrase_id IN (SELECT phrase_id FROM pruned_silence)))"""
+VERSE_PHRASE_QUERY = """
+    SELECT phrase_num, begin_ts, end_ts, text FROM phrases WHERE script_id = ? ORDER BY phrase_num
+    """
 TRAINED_VERSES = """s.script_id NOT IN (SELECT script_id FROM pruned_data)
     AND s.script_id NOT IN (SELECT script_id FROM pruned_silence)"""
 
 
 class ValidationSample:
-    def __init__(self, reference, inputValues, attentionMask, text, faPruned, silencePruned, trainedVerse=False):
+    def __init__(self, reference, inputValues, attentionMask, text, faPruned, silencePruned, trainedVerse=False,
+                 verseKey=None, phraseNum=None):
         self.reference = reference
         self.inputValues = inputValues          # 1-D float tensor, already normalized by the processor
         self.attentionMask = attentionMask      # 0 for the padding added to reach minAudioSec, as in training
@@ -81,6 +93,8 @@ class ValidationSample:
         self.faPruned = faPruned
         self.silencePruned = silencePruned
         self.trainedVerse = trainedVerse        # in the "verse" group only
+        self.verseKey = verseKey                # script_id of a trained verse, on the verse and its phrases
+        self.phraseNum = phraseNum              # set on a phrase of a trained verse, which is in no group
 
 
 def prepareValidationSet(scriptsDB, audioDir, sampleType, processor, minAudioSec):
@@ -96,25 +110,32 @@ def prepareValidationSet(scriptsDB, audioDir, sampleType, processor, minAudioSec
     vocab = processor.tokenizer.get_vocab()
     unkId = processor.tokenizer.unk_token_id
 
-    def makeSample(reference, audioFile, beginTS, endTS, text, faPruned, silencePruned, trainedVerse):
+    def makeSample(reference, audioFile, beginTS, endTS, text, faPruned, silencePruned, trainedVerse,
+                   verseKey=None, phraseNum=None):
         # encodeSample is the training path, so validation audio is prepared exactly as training audio
         (inputValuesBlob, _, _, _, _) = encodeSample(reference, audioFile, beginTS, endTS, text,
                                                       audioDir, processor, vocab, unkId)
         inputValues = torch.load(BytesIO(inputValuesBlob))
         inputValues, attentionMask = ensureMinimumTensorSize(inputValues, minTensorLength, 0)
         return ValidationSample(reference, inputValues, attentionMask, cleanText(normalizeText(text)),
-                                bool(faPruned), bool(silencePruned), trainedVerse)
+                                bool(faPruned), bool(silencePruned), trainedVerse, verseKey, phraseNum)
 
     samples = []
     for (reference, audioFile, beginTS, endTS, text, faPruned, silencePruned) in scriptsDB.select(query, ()):
         if endTS > beginTS:
             samples.append(makeSample(reference, audioFile, beginTS, endTS, text, faPruned, silencePruned, False))
-    verses = [row for row in scriptsDB.select(TRAINED_VERSE_QUERY.format(trained=trained), ()) if row[3] > row[2]]
+    verses = [row for row in scriptsDB.select(TRAINED_VERSE_QUERY.format(trained=trained), ()) if row[4] > row[3]]
     if len(verses) > TRAINED_VERSE_COUNT:
         verses = random.Random(TRAINED_VERSE_SEED).sample(verses, TRAINED_VERSE_COUNT)
-    for (reference, audioFile, beginTS, endTS, text) in verses:
-        samples.append(makeSample(reference, audioFile, beginTS, endTS, text, False, False, True))
+    for (scriptId, reference, audioFile, beginTS, endTS, text) in verses:
+        samples.append(makeSample(reference, audioFile, beginTS, endTS, text, False, False, True, scriptId))
+        if sampleType == "phrase":
+            for (phraseNum, pBegin, pEnd, pText) in scriptsDB.select(VERSE_PHRASE_QUERY, (scriptId,)):
+                if pEnd > pBegin:
+                    samples.append(makeSample(f"{reference}.{phraseNum}", audioFile, pBegin, pEnd, pText,
+                                              False, False, False, scriptId, phraseNum))
     counts = {g: sum(1 for s in samples if inGroup(s, g)) for g in VALIDATION_GROUPS}
+    counts["verse_phrases"] = sum(1 for s in samples if s.phraseNum is not None)
     print("validation samples", counts)
     return samples
 
@@ -160,17 +181,18 @@ def validationBatches(samples, batchSizeMB):
 
 
 def summarize(transcripts):
+    scored = [(sample, asrText, levenshtein(sample.text, asrText)) for sample, asrText in transcripts]
     result = {}
     for group in VALIDATION_GROUPS:
         edits = 0
         refLen = 0
         empty = 0
         count = 0
-        for sample, asrText in transcripts:
+        for sample, asrText, sampleEdits in scored:
             if not inGroup(sample, group):
                 continue
             count += 1
-            edits += levenshtein(sample.text, asrText)
+            edits += sampleEdits
             refLen += len(sample.text)
             if asrText == "":
                 empty += 1
@@ -179,10 +201,76 @@ def summarize(transcripts):
             "num_samples": count,
             "empty_fraction": round(empty / count, 4) if count > 0 else None,
         }
+    result["verse"].update(verseDiagnostics([r for r in scored if r[0].trainedVerse]))
+    joined = joinVersePhrases(scored)
+    if joined:
+        refLen = sum(len(s.text) for s, _, _ in joined)
+        result["verse_phrases"] = {
+            "cer": round(sum(e for _, _, e in joined) / refLen, 4) if refLen > 0 else None,
+            "num_samples": len(joined),
+            "empty_fraction": round(sum(1 for _, a, _ in joined if a == "") / len(joined), 4),
+        }
+        result["verse_phrases"].update(verseDiagnostics(joined))
     return result
 
 
+def joinVersePhrases(scored):
+    """For each trained verse that has phrase samples, joins the phrase transcripts in order and
+    scores them against the verse's text.  Returns (verse sample, joined transcript, edits)."""
+    verses = {s.verseKey: s for s, _, _ in scored if s.trainedVerse}
+    pieces = {}
+    for sample, asrText, _ in scored:
+        if sample.phraseNum is not None and sample.verseKey in verses:
+            pieces.setdefault(sample.verseKey, []).append((sample.phraseNum, asrText))
+    result = []
+    for key, parts in pieces.items():
+        verse = verses[key]
+        asrText = cleanText(" ".join(text for _, text in sorted(parts)))
+        result.append((verse, asrText, levenshtein(verse.text, asrText)))
+    return result
+
+
+def verseDiagnostics(rows):
+    """Shows whether verse CER comes from a few verses that lose much of their text, or from small
+    errors in many verses: the share of all verse edits in the worst verses, the worst verses with
+    their transcripts, and CER by audio length.  missing_chars is the reference length less the
+    transcript length, so a large value means text was dropped."""
+    if not rows:
+        return {}
+    totalEdits = sum(edits for _, _, edits in rows)
+    rows.sort(key=lambda r: r[2], reverse=True)
+    worst = rows[:WORST_VERSE_COUNT]
+    byLength = {}
+    for (low, high) in VERSE_LENGTH_BUCKETS:
+        inBucket = [r for r in rows if low <= seconds(r[0]) and (high is None or seconds(r[0]) < high)]
+        refLen = sum(len(s.text) for s, _, _ in inBucket)
+        label = f"{low}-{high}s" if high is not None else f"{low}s+"
+        byLength[label] = {
+            "cer": round(sum(e for _, _, e in inBucket) / refLen, 4) if refLen > 0 else None,
+            "num_samples": len(inBucket),
+        }
+    return {
+        "worst_share": round(sum(e for _, _, e in worst) / totalEdits, 4) if totalEdits > 0 else None,
+        "by_length": byLength,
+        "worst": [{
+            "ref": s.reference,
+            "seconds": round(seconds(s), 1),
+            "edits": edits,
+            "ref_chars": len(s.text),
+            "missing_chars": len(s.text) - len(asrText),
+            "text": s.text,
+            "asr": asrText,
+        } for (s, asrText, edits) in worst if edits > 0],
+    }
+
+
+def seconds(sample):
+    return sample.inputValues.numel() / SAMPLE_RATE
+
+
 def inGroup(sample, group):
+    if sample.phraseNum is not None:
+        return False
     if group == "verse":
         return sample.trainedVerse
     if sample.trainedVerse:

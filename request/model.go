@@ -29,8 +29,7 @@ type Request struct {
 	STTDecoder   STTDecoder   `yaml:"stt_decoder,omitempty" json:"stt_decoder,omitempty"`
 	STTFilters   STTFilters   `yaml:"stt_filters,omitempty" json:"stt_filters,omitempty"`
 	Detail       Detail       `yaml:"detail,omitempty" json:"detail,omitempty"`
-	//	AudioProof   AudioProof   `yaml:"audio_proof,omitempty" json:"audio_proof,omitempty"`
-	Compare Compare `yaml:"compare,omitempty" json:"compare,omitempty"`
+	Compare      Compare      `yaml:"compare,omitempty" json:"compare,omitempty"`
 }
 
 func ModelS3PrefixAndPath(modelBase string, langISO string) (string, string) {

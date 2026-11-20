@@ -18,7 +18,7 @@ from data_preparation import *
 from dataset import *
 from debug import *
 from model import getWav2Vec2ForCTCModel
-from validation import prepareValidationSet, runValidation
+from validation import prepareValidationSet, runValidation, inGroup
 from checkpoint import CheckpointManager
 from early_stop import EarlyStopper, LRPlan, COOLDOWN, STOP
 sys.path.insert(0, os.path.abspath(os.path.join(os.environ['GOPROJ'], 'logger')))
@@ -216,7 +216,7 @@ outputDir = os.path.join(os.getenv('FCBH_DATASET_DB'), modelName, targetLang)
 checkpoints = CheckpointManager(modelName, targetLang, processor, isAdapter)
 stopper = EarlyStopper(numEpochs)
 lrPlan = LRPlan(warmupSteps, len(dataset) * numEpochs)
-hasValidation = validationSet is not None and any(not s.trainedVerse for s in validationSet)   # the stop needs pruned samples
+hasValidation = validationSet is not None and any(inGroup(s, "all") for s in validationSet)   # the stop needs pruned samples
 epochResults = []
 lastEpoch = 0
 
