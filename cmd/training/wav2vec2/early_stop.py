@@ -2,14 +2,17 @@
 # validation CER.  NumEpochs from the request is the most epochs that will run, and the base
 # linear learning rate schedule decays over all of them.  When the CER stops improving, the
 # learning rate is cut to zero over COOLDOWN_EPOCHS more epochs so the model settles, and then
-# training stops.  The published epoch is the one with the lowest CER in PUBLISH_METRIC, the
-# trained verses transcribed whole, which judges the model as the reports use it.  Any epoch after
+# training stops.  The published epoch is the one with the lowest CER in the first of
+# PUBLISH_METRICS that was measured: the trained verses cut at their phrases with the gaps
+# included, as qa_align_phrases transcribes them, or for verse samples, the verses transcribed
+# whole.  Either judges the model as the reports use it.  Any epoch after
 # the all-blank phase may be chosen, since that CER is measured, not inferred.  Without that group,
 # the published epoch is the best of the settled epochs, never one taken while the learning rate
 # was still high.  These constants may later become request parameters.
 
 STOP_METRIC = "all"         # validation group whose CER decides: "fa_score", "silence" or "all"
-PUBLISH_METRIC = "verse"    # validation group whose lowest CER chooses the published epoch
+PUBLISH_METRICS = ("verse_gaps", "verse")  # the first of these validation results that has samples
+                            # chooses the published epoch by its lowest CER
 PATIENCE = 1000 #4                # start the cool-down after this many epochs in a row without a real gain
 MIN_RELATIVE_GAIN = 0.005   # a gain is real when CER falls by at least 0.5% of the reference CER
 COOLDOWN_EPOCHS = 4         # epochs over which the learning rate is cut to zero before stopping;
@@ -35,13 +38,14 @@ class EarlyStopper:
         # the base schedule's last epochs are the settled ones, since its rate also ends at zero.
         self.settledFrom = max(1, maxEpochs - COOLDOWN_EPOCHS + 1)
         self.cers = {}              # epoch -> CER, after escaping the all-blank phase
-        self.publishCers = {}       # epoch -> PUBLISH_METRIC CER, when that group has samples
+        self.publishMetric = None   # the one of PUBLISH_METRICS that chooses the published epoch
+        self.publishCers = {}       # epoch -> CER of publishMetric
         self.failed = False
         self.reason = None
 
     @property
     def bestEpoch(self):
-        """The epoch published: the lowest PUBLISH_METRIC CER so far, a tie going to the later
+        """The epoch published: the lowest publishMetric CER so far, a tie going to the later
         epoch, or without that group the settled epoch with the lowest CER."""
         if self.publishCers:
             return min(self.publishCers, key=lambda e: (self.publishCers[e], -e))
@@ -69,9 +73,10 @@ class EarlyStopper:
             else:
                 return CONTINUE
         self.cers[epoch] = cer
-        publish = result.get(PUBLISH_METRIC)
-        if publish and publish["num_samples"] > 0 and publish["cer"] is not None:
-            self.publishCers[epoch] = publish["cer"]
+        if self.publishMetric is None:
+            self.publishMetric = next((m for m in PUBLISH_METRICS if measured(result.get(m))), None)
+        if self.publishMetric is not None and measured(result.get(self.publishMetric)):
+            self.publishCers[epoch] = result[self.publishMetric]["cer"]
         if self.cooldownStart is not None:
             if epoch >= self.cooldownEnd:
                 self.reason = (f"No {MIN_RELATIVE_GAIN:.1%} gain in {STOP_METRIC} CER for {PATIENCE} epochs "
@@ -101,16 +106,21 @@ class EarlyStopper:
     def bestText(self):
         text = f"published epoch {self.bestEpoch} CER {self.cers.get(self.bestEpoch)}"
         if self.publishCers:
-            text += f" {PUBLISH_METRIC} CER {self.publishCers[self.bestEpoch]}"
+            text += f" {self.publishMetric} CER {self.publishCers[self.bestEpoch]}"
         if self.lowestEpoch != self.bestEpoch:
             text += f"; lowest CER {self.cers[self.lowestEpoch]} at epoch {self.lowestEpoch}"
         return text
 
     def settings(self):
         return {"stop_metric": STOP_METRIC,
-                "publish_metric": PUBLISH_METRIC if self.publishCers else None, "patience": PATIENCE, "min_relative_gain": MIN_RELATIVE_GAIN,
+                "publish_metric": self.publishMetric if self.publishCers else None, "patience": PATIENCE, "min_relative_gain": MIN_RELATIVE_GAIN,
                 "cooldown_epochs": COOLDOWN_EPOCHS, "cooldown_start": self.cooldownStart,
                 "max_empty_fraction": MAX_EMPTY_FRACTION, "blank_fail_updates": BLANK_FAIL_UPDATES}
+
+
+def measured(group):
+    """Whether a validation result has a CER from at least one sample."""
+    return bool(group) and group.get("num_samples", 0) > 0 and group.get("cer") is not None
 
 
 class LRPlan:
