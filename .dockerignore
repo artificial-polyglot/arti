@@ -1,0 +1,25 @@
+# Files left out of the Docker build context, so `COPY . .` in Docker/runpod_arti/Dockerfile
+# does not put them in the image.  Docker reads this file, not .gitignore.
+
+# Secrets: these must never be in a pushed image.  RunPod gets them as endpoint environment
+# variables instead.
+**/*.secret
+**/*.secrets
+**/secrets*.*
+**/.env
+**/.env.*
+
+# Version control and editor/tool folders
+.git
+.gitignore
+.claude
+.idea
+.zed
+.wrangler
+**/.DS_Store
+**/__pycache__
+
+# Local reports and scratch output at the top of the repository
+/N2TTS*.html
+/N2TTS*.json
+xxxtobedeleted
