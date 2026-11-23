@@ -1,31 +1,56 @@
 package main
 
 import (
+	"fmt"
+	"path/filepath"
 	"syscall/js"
 
 	"github.com/artificial-polyglot/arti/request/validate"
 )
 
-func stringsToJSArray(strs []string) js.Value {
-	arr := js.Global().Get("Array").New(len(strs))
-	for i, s := range strs {
-		arr.SetIndex(i, s)
+// ValidateAll(requestJSON: string, audioNames: string[], textFiles: {name: string, bytes: Uint8Array}[])
+// returns {errors: string[]}; no errors means the request and the files were understood.
+func validateAll(this js.Value, args []js.Value) (result any) {
+	defer func() {
+		if r := recover(); r != nil {
+			result = errorsResult([]string{fmt.Sprint("validation failed: ", r)})
+		}
+	}()
+	if len(args) != 3 || args[0].Type() != js.TypeString || !isArray(args[1]) || !isArray(args[2]) {
+		return errorsResult([]string{"ValidateAll(requestJSON, audioNames, textFiles) was called with the wrong arguments"})
 	}
-	return arr
+	requestJSON := []byte(args[0].String())
+
+	audioNames := make([]string, args[1].Length())
+	for i := range audioNames {
+		audioNames[i] = filepath.Base(args[1].Index(i).String())
+	}
+
+	textFiles := make([]validate.TextFile, args[2].Length())
+	for i := range textFiles {
+		f := args[2].Index(i)
+		data := f.Get("bytes")
+		content := make([]byte, data.Get("length").Int())
+		js.CopyBytesToGo(content, data)
+		textFiles[i] = validate.TextFile{Name: filepath.Base(f.Get("name").String()), Content: content}
+	}
+
+	return errorsResult(validate.ValidateAllWASM(requestJSON, audioNames, textFiles))
 }
 
-func validateAll(this js.Value, args []js.Value) any {
-	htmlValues := args[0].String()
-	filePaths := args[1].String()
-	requestYAML, errors := validate.ValidateAllWASM(htmlValues, filePaths)
+func isArray(v js.Value) bool {
+	return js.Global().Get("Array").Call("isArray", v).Bool()
+}
 
-	result := js.Global().Get("Object").New()
-	result.Set("request", string(requestYAML))
-	result.Set("errors", stringsToJSArray(errors))
-	return result
+func errorsResult(errs []string) js.Value {
+	list := make([]any, len(errs))
+	for i, e := range errs {
+		list[i] = e
+	}
+	return js.ValueOf(map[string]any{"errors": list})
 }
 
 func main() {
 	js.Global().Set("ValidateAll", js.FuncOf(validateAll))
-	<-make(chan struct{})
+	select {}
 }

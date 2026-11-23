@@ -50,11 +50,14 @@ const artiInputBucket = "s3://arti-input/"
 //
 // Returns one message per problem file; an empty slice means every file
 // in the tree was understood.
-func ValidateFilesWASM(req *request.Request, paths string, isSFM bool) []string {
-	if paths == "" {
-		return nil
+func ValidateFilesWASM(req request.Request, filePaths []string, isSFM bool) []string {
+	if len(filePaths) == 0 {
+		return []string{"There are no upload files to process."}
 	}
-	filePaths := parseJSONStringArray(paths)
+	//if paths == "" {
+	//	return nil
+	//}
+	//filePaths := parseJSONStringArray(paths)
 	ctx := context.Background()
 	var errs []string
 	var usx, sfm, mp3, wav []generic.InputFile
@@ -84,9 +87,9 @@ func ValidateFilesWASM(req *request.Request, paths string, isSFM bool) []string 
 	textData, status := ValidateFiles(ctx, req.Testament, textData)
 	if status != nil {
 		errs = append(errs, status.Message)
-	} else if len(textData) > 0 {
-		req.TextData.AWSS3 = globFor(textData)
-	}
+	} //else if len(textData) > 0 {
+	//	req.TextData.AWSS3 = globFor(textData)
+	//}
 
 	audioData := mp3
 	if len(wav) > len(mp3) {
@@ -95,13 +98,14 @@ func ValidateFilesWASM(req *request.Request, paths string, isSFM bool) []string 
 	audioData, status = ValidateFiles(ctx, req.Testament, audioData)
 	if status != nil {
 		errs = append(errs, status.Message)
-	} else if len(audioData) > 0 {
-		req.AudioData.AWSS3 = globFor(audioData)
-	}
+	} //else if len(audioData) > 0 {
+	//	req.AudioData.AWSS3 = globFor(audioData)
+	//}
 
 	return errs
 }
 
+/*
 // globFor builds an S3 glob pattern covering every file in files, assuming
 // - as a dropped directory naturally produces - they all share one
 // directory and extension.
@@ -110,12 +114,13 @@ func globFor(files []generic.InputFile) string {
 	ext := filepath.Ext(files[0].Filename)
 	return artiInputBucket + dir + "/*" + ext
 }
-
+*/
 // parseJSONStringArray parses a minimal JSON array of strings (e.g.
 // ["a","b\"c"]), handling the standard escapes JSON.stringify produces
 // (\", \\, \/, \n, \t, \r, \uXXXX). It exists to avoid pulling
 // encoding/json + reflect into the WASM build, mirroring jsonToMap in
 // request/validate/json_map.go.
+/*
 func parseJSONStringArray(s string) []string {
 	var result []string
 	i, n := 0, len(s)
@@ -174,7 +179,7 @@ func parseJSONStringArray(s string) []string {
 	}
 	return result
 }
-
+*/
 func ValidateFiles(ctx context.Context, testament request.Testament, files []generic.InputFile) ([]generic.InputFile, *log.Status) {
 	var status *log.Status
 	files, status = unzip(ctx, files)

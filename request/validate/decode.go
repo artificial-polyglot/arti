@@ -5,16 +5,14 @@ import (
 	"encoding/json"
 	"strings"
 
+	"github.com/artificial-polyglot/arti/input/precheck"
+	"github.com/artificial-polyglot/arti/read"
 	"github.com/artificial-polyglot/arti/request"
 )
 
-type RequestValidator struct {
-	ctx    context.Context
-	errors []string
-}
-
-func (r *RequestValidator) add(msg string) {
-	r.errors = append(r.errors, msg)
+type TextFile struct {
+	Name    string
+	Content []byte
 }
 
 // ValidateAllWASM is the single entry point the WASM build exposes to
@@ -23,13 +21,33 @@ func (r *RequestValidator) add(msg string) {
 // validates the request - all within one Go call, so the two validation
 // steps share state as plain pointer passing instead of needing any
 // cross-WASM-call mechanism.
-func ValidateAllWASM(jsonBytes []byte) []string {
+func ValidateAllWASM(jsonBytes []byte, audioNames []string, textFiles []TextFile) []string {
 	var req request.Request
 	err := json.Unmarshal(jsonBytes, &req)
 	if err != nil {
 		return []string{err.Error()}
 	}
-	return ValidateRequest(context.Background(), &req)
+	errors := ValidateRequest(context.Background(), &req)
+	filenames := audioNames
+	for _, txt := range textFiles {
+		filenames = append(filenames, txt.Name)
+	}
+	errors2 := precheck.ValidateFilesWASM(req, filenames, true)
+	errors = append(errors, errors2...)
+	for _, file := range textFiles {
+		errors3 := read.ValidateTextFileWASM(req, file.Name, file.Content)
+		errors = append(errors, errors3...)
+	}
+	return errors
+}
+
+type RequestValidator struct {
+	ctx    context.Context
+	errors []string
+}
+
+func (r *RequestValidator) add(msg string) {
+	r.errors = append(r.errors, msg)
 }
 
 func ValidateRequest(ctx context.Context, req *request.Request) []string {
