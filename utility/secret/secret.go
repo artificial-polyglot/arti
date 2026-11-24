@@ -6,12 +6,18 @@
 // Mac, where the keys used to be exported from ~/.zprofile to every program, Get instead reads
 // the macOS login Keychain item whose service name is the secret's name.  Add one with:
 //
-//	security add-generic-password -a "$USER" -s S3_SECRET_ACCESS_KEY -T "" -w
+//	security add-generic-password -a "$USER" -s S3_SECRET_ACCESS_KEY -w
 //
-// It asks for the value without echoing it.  -T "" makes macOS ask before any program reads
-// the item; without it, reads by the security command are silent.
+// It asks for the value without echoing it.  Reads are silent by choice: adding -T "" would make
+// macOS ask before every read, and go test, which runs each package as a newly built program,
+// would then ask once per package on every run.
 //
 // Each secret is read once per process and kept in memory.
+//
+// Shell and Python scripts get a secret from the arti_secret command in this package's
+// arti_secret folder, so they share this lookup:
+//
+//	token=$(go -C "$GOPROJ" run ./utility/secret/arti_secret NTFY_API_TOKEN)
 package secret
 
 import (
@@ -25,13 +31,18 @@ import (
 // The names of arti's secrets.  Only these belong in the Keychain; other settings, such as
 // S3_ENDPOINT_URL and SMTP_HOST_NAME, stay ordinary environment variables.
 const (
-	S3AccessKeyID     = "S3_ACCESS_KEY_ID"
-	S3SecretAccessKey = "S3_SECRET_ACCESS_KEY"
-	NtfyAPIToken      = "NTFY_API_TOKEN"
-	SMTPPassword      = "SMTP_PASSWORD"
-	FCBHDBPKey        = "FCBH_DBP_KEY"
-	RunPodAPIKey      = "RUNNING_PHESANT"
+	S3AccessKeyID               = "S3_ACCESS_KEY_ID"
+	S3SecretAccessKey           = "S3_SECRET_ACCESS_KEY"
+	NtfyAPIToken                = "NTFY_API_TOKEN"
+	SMTPPassword                = "SMTP_PASSWORD"
+	FCBHDBPKey                  = "FCBH_DBP_KEY"
+	RunPodAPIKey                = "RUNPOD_API_KEY"
+	CloudflareZeroTrustAPIToken = "CLOUDFLARE_ZERO_TRUST_API_TOKEN"
 )
+
+// Names lists every secret above.  The arti_secret command gives out only these.
+var Names = []string{S3AccessKeyID, S3SecretAccessKey, NtfyAPIToken, SMTPPassword, FCBHDBPKey,
+	RunPodAPIKey, CloudflareZeroTrustAPIToken}
 
 var (
 	mu    sync.Mutex
