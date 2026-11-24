@@ -2,15 +2,28 @@ import json
 import os
 import sys
 import time
+import subprocess
 import requests
 from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[2]
+
+
+def secret(name):
+    # The Go code's lookup (utility/secret): the environment, else the Mac's Keychain.
+    result = subprocess.run(["go", "run", "./utility/secret/arti_secret", name],
+                            cwd=REPO, capture_output=True, text=True)
+    if result.returncode != 0:
+        print(result.stderr, end="", file=sys.stderr)
+        sys.exit(1)
+    return result.stdout.strip()
 
 
 def notify(message):
     requests.post(
         "https://ntfy.sh/arti2",
         data=message.encode("utf-8"),
-        headers = {"Authorization": f"Bearer {os.environ['NTFY_API_TOKEN']}"}
+        headers = {"Authorization": f"Bearer {secret('NTFY_API_TOKEN')}"}
 )
 
 def main():
@@ -50,7 +63,7 @@ def main():
 
     else:
         endpoint = "fzfyyzux8a5dhi"
-        api_key = os.environ["RUNNING_PHESANT"]
+        api_key = secret("RUNNING_PHESANT")
 
         url = f"https://api.runpod.ai/v2/{endpoint}/run"
         headers = {

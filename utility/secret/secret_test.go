@@ -1,6 +1,8 @@
 package secret
 
-import "testing"
+import (
+	"testing"
+)
 
 // An environment variable wins, so RunPod and other hosts keep working unchanged.
 func TestGetPrefersEnvironment(t *testing.T) {
