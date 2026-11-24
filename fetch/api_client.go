@@ -4,10 +4,10 @@ import (
 	"context"
 	"io"
 	"net/http"
-	"os"
 	"strings"
 
 	log "github.com/artificial-polyglot/arti/logger"
+	"github.com/artificial-polyglot/arti/utility/secret"
 )
 
 const (
@@ -21,7 +21,7 @@ func HttpGet(ctx context.Context, url string, desc string) ([]byte, *log.Status)
 func httpGet(ctx context.Context, url string, ok403 bool, desc string) ([]byte, *log.Status) {
 	var body []byte
 	if strings.Contains(url, HOST) {
-		url += `&limit=100000&key=` + os.Getenv(`FCBH_DBP_KEY`)
+		url += `&limit=100000&key=` + secret.Get(secret.FCBHDBPKey)
 	}
 	resp, err := http.Get(url)
 	if err != nil {

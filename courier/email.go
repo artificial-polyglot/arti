@@ -2,6 +2,7 @@ package courier
 
 import (
 	"context"
+	"github.com/artificial-polyglot/arti/utility/secret"
 	"os"
 	"strconv"
 
@@ -13,7 +14,7 @@ import (
 func GoMailSendMail(ctx context.Context, recipients []string, subject string, msg string,
 	attachments []string) *log.Status {
 	senderEmail := os.Getenv("SMTP_SENDER_EMAIL")
-	password := os.Getenv("SMTP_PASSWORD")
+	password := secret.Get(secret.SMTPPassword)
 	smtpHost := os.Getenv("SMTP_HOST_NAME")
 	smtpPort, _ := strconv.Atoi(os.Getenv("SMTP_HOST_PORT"))
 

@@ -16,6 +16,7 @@ import (
 	"time"
 
 	log "github.com/artificial-polyglot/arti/logger"
+	"github.com/artificial-polyglot/arti/utility/secret"
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/credentials"
@@ -44,8 +45,8 @@ func NewS3Client(ctx context.Context) (S3Client, *log.Status) {
 	var err error
 	endpoint := os.Getenv("S3_ENDPOINT_URL")
 	region := os.Getenv("S3_REGION")
-	accessKey := os.Getenv("S3_ACCESS_KEY_ID")
-	secretKey := os.Getenv("S3_SECRET_ACCESS_KEY")
+	accessKey := secret.Get(secret.S3AccessKeyID)
+	secretKey := secret.Get(secret.S3SecretAccessKey)
 	cl.Config, err = config.LoadDefaultConfig(ctx,
 		config.WithRegion(region),
 		config.WithCredentialsProvider(

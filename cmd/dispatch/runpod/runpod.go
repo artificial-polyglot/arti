@@ -25,6 +25,8 @@ import (
 	"net/http"
 	"os"
 	"time"
+
+	"github.com/artificial-polyglot/arti/utility/secret"
 )
 
 // DefaultEndpoint is the RunPod serverless endpoint used unless RUNPOD_ENDPOINT
@@ -45,7 +47,7 @@ type Client struct {
 //
 // It returns an error if the API key is not set.
 func New() (*Client, error) {
-	apiKey := os.Getenv("RUNNING_PHESANT")
+	apiKey := secret.Get(secret.RunPodAPIKey)
 	if apiKey == "" {
 		return nil, errors.New("RUNNING_PHESANT (RunPod API key) is not set")
 	}
@@ -175,7 +177,7 @@ func Notify(message string) error {
 	if err != nil {
 		return err
 	}
-	req.Header.Set("Authorization", "Bearer "+os.Getenv("NTFY_API_TOKEN"))
+	req.Header.Set("Authorization", "Bearer "+secret.Get(secret.NtfyAPIToken))
 
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {

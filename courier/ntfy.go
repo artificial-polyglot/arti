@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	log "github.com/artificial-polyglot/arti/logger"
+	"github.com/artificial-polyglot/arti/utility/secret"
 )
 
 func SendNtfy(ctx context.Context, topic string, success bool, message string, subject string,
@@ -64,7 +65,7 @@ func SendNtfy(ctx context.Context, topic string, success bool, message string, s
 	if priority != "" {
 		req.Header.Set("Priority", priority)
 	}
-	nftyAPIToken := os.Getenv("NTFY_API_TOKEN")
+	nftyAPIToken := secret.Get(secret.NtfyAPIToken)
 	req.Header.Set("Authorization", "Bearer "+nftyAPIToken)
 	_, err = http.DefaultClient.Do(req)
 	if err != nil {
