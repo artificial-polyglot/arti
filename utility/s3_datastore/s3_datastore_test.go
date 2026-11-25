@@ -67,7 +67,7 @@ func TestGetOutput(t *testing.T) {
 	if err != nil {
 		t.Error(err)
 	}
-	bytes, err1 := s3.GetObject(BUCKET, "GaryNTest/N2QAEBSP/00038/output/N2QAEBSP.csv")
+	bytes, err1 := s3.GetObject(BUCKET, "GaryNTest/N2QAEBSP/arti/00001/database/N2QAEBSP.db")
 	if err1 != nil {
 		t.Error(err1)
 	}

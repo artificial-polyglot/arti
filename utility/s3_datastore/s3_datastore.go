@@ -43,8 +43,8 @@ func NewS3Client(ctx context.Context) (S3Client, *log.Status) {
 	var cl S3Client
 	cl.ctx = ctx
 	var err error
-	endpoint := os.Getenv("S3_ENDPOINT_URL")
-	region := os.Getenv("S3_REGION")
+	endpoint := secret.Get(secret.S3EndpointURL)
+	region := secret.Get(secret.S3Region)
 	accessKey := secret.Get(secret.S3AccessKeyID)
 	secretKey := secret.Get(secret.S3SecretAccessKey)
 	cl.Config, err = config.LoadDefaultConfig(ctx,
