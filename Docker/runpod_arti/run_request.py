@@ -63,7 +63,7 @@ def main():
 
     else:
         endpoint = "fzfyyzux8a5dhi"
-        api_key = secret("RUNNING_PHESANT")
+        api_key = secret("RUNPOD_API_KEY")
 
         url = f"https://api.runpod.ai/v2/{endpoint}/run"
         headers = {
