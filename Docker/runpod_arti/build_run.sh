@@ -15,11 +15,7 @@ set +x
 runpod_key=$(go run ./utility/secret/arti_secret RUNPOD_API_KEY)
 ntfy_token=$(go run ./utility/secret/arti_secret NTFY_API_TOKEN)
 set -x
-docker builder prune
-docker build --platform linux/amd64 -f Docker/runpod_arti/Dockerfile -t runpod_arti .
-docker login
-docker tag runpod_arti garyngriswold/runpod_arti:${version}
-docker push garyngriswold/runpod_arti:${version}
+Docker/runpod_arti/build_image.sh "$version"
 # Point the template and the serverless endpoint at the new image via the REST API v2 (v1 was
 # retired 2026-11-15).  In v2 an endpoint keeps a copy of its template, so template edits no longer
 # reach the endpoint; the endpoint must be updated itself.

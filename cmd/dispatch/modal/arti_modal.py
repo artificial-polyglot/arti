@@ -1,0 +1,78 @@
+"""Run an arti request on Modal, using the same Docker image as RunPod.
+
+The image's /app/runpod_arti binary does the work, exactly as RunPod's handler.py runs it; this
+file only tells Modal which image, GPU, CPU and memory to use and hands the binary the request.
+Start a run with run_modal.sh (next to this file), which supplies the Modal token from the
+Keychain:
+
+    cmd/dispatch/modal/run_modal.sh ~/arti2/P2LBEBTI_modal.yaml
+
+Settings, read from the environment when the run starts (run_modal.sh passes them through):
+
+    ARTI_IMAGE            Docker image to run (required), e.g. garyngriswold/runpod_arti:v0.1.143
+    ARTI_MODAL_GPU        Modal GPU type (default RTX-PRO-6000, the full 96 GB card)
+    ARTI_REGISTRY_SECRET  name of a Modal secret holding the Docker Hub login, needed only once
+                          the repository is private (unset: the image is pulled without a login)
+
+Modal secrets, created once (modal secret create, or the dashboard's Secrets page):
+
+    arti       the variables RunPod's console sets for the container: S3_ACCESS_KEY_ID,
+               S3_SECRET_ACCESS_KEY, S3_ENDPOINT_URL, S3_REGION, NTFY_API_TOKEN, SMTP_PASSWORD,
+               SMTP_SENDER_EMAIL, SMTP_HOST_NAME, SMTP_HOST_PORT, FCBH_DBP_KEY
+    dockerhub  (private repository only) REGISTRY_USERNAME and REGISTRY_PASSWORD, a Docker Hub
+               read-only access token; then set ARTI_REGISTRY_SECRET=dockerhub
+"""
+
+import os
+import subprocess
+from pathlib import Path
+
+import modal
+
+IMAGE = os.environ.get("ARTI_IMAGE", "")
+GPU = os.environ.get("ARTI_MODAL_GPU", "RTX-PRO-6000")
+REGISTRY_SECRET = os.environ.get("ARTI_REGISTRY_SECRET", "")
+
+# 8 physical cores is RunPod's 16 vCPU.  Memory is (request, limit) in MiB: Modal bills the larger
+# of the request and what is used, so 32 GiB is paid for and the run may grow to 96 GiB (RunPod's
+# 94 GB) rather than be killed.  Modal's dashboard shows the peak, which sets the request next time.
+CPU = 8.0
+MEMORY = (32 * 1024, 96 * 1024)
+TIMEOUT = 24 * 60 * 60  # Modal's maximum; a full 32-epoch run took about 3 hours on RunPod
+
+app = modal.App("arti")
+
+image = (
+    modal.Image.from_registry(
+        IMAGE, secret=modal.Secret.from_name(REGISTRY_SECRET) if REGISTRY_SECRET else None
+    )
+    if IMAGE
+    else modal.Image.debian_slim()  # never run: main() stops first when ARTI_IMAGE is not set
+)
+
+
+@app.function(
+    image=image,
+    gpu=GPU,
+    cpu=CPU,
+    memory=MEMORY,
+    timeout=TIMEOUT,
+    secrets=[modal.Secret.from_name("arti")],
+)
+def run(request_yaml: str, app_name: str = "/app/runpod_arti") -> dict:
+    # Like RunPod's handler.py: the binary's stdout is returned, its stderr (the log) goes to
+    # Modal's log, and completion is reported by the request's own notify_ok / notify_err.
+    result = subprocess.run([app_name, request_yaml], stdout=subprocess.PIPE, stderr=None, text=True)
+    stdout = (result.stdout or "").strip()
+    if result.returncode != 0:
+        return {"error": "process failed", "returncode": result.returncode, "stdout": stdout}
+    return {"status": "complete", "output": stdout}
+
+
+@app.local_entrypoint()
+def main(yaml: str, app_name: str = "/app/runpod_arti"):
+    if not IMAGE:
+        raise SystemExit("ARTI_IMAGE is not set, e.g. ARTI_IMAGE=garyngriswold/runpod_arti:v0.1.143")
+    request_yaml = Path(yaml).expanduser().read_text()
+    print(f"running {Path(yaml).name} on Modal: {IMAGE}, {GPU}, {CPU:g} cores, memory {MEMORY} MiB")
+    print(run.remote(request_yaml, app_name))
