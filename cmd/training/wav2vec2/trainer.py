@@ -32,15 +32,55 @@ setup_error_handler()
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
+# A NaN loss or gradient on every batch means the weights or the device's arithmetic have gone bad,
+# and training will not recover; stop instead of skipping batches for hours.  On a 2026-11-21 Mac
+# (MPS) run of P2LBEBTI every step from step 410 of epoch 1 had a NaN gradient norm.
+MAX_SKIPPED_STEPS = 10
+
+def clearDeviceCache():
+    if torch.cuda.is_available():
+        torch.cuda.empty_cache()
+    elif torch.backends.mps.is_available():
+        torch.mps.empty_cache()
+
+def updatesPerEpoch(numBatches, gradAccum):
+    """Each update uses gradAccum batches; the last update of an epoch uses what is left."""
+    return -(-numBatches // gradAccum)
+
+class ManualLayerNorm(nn.Module):
+    """The same layer norm as nn.LayerNorm, written with basic operations so that its backward pass
+    does not use the fused layer-norm kernel.  It keeps the original weight and bias, so the saved
+    model is unchanged."""
+    def __init__(self, layerNorm):
+        super().__init__()
+        self.weight = layerNorm.weight
+        self.bias = layerNorm.bias
+        self.eps = layerNorm.eps
+    def forward(self, x):
+        mean = x.mean(-1, keepdim=True)
+        var = (x - mean).pow(2).mean(-1, keepdim=True)
+        return (x - mean) * torch.rsqrt(var + self.eps) * self.weight + self.bias
+
+def avoidMPSLayerNormNaN(model):
+    """On MPS (torch 2.11, macOS 27), the fused layer-norm backward of wav2vec2's feature_projection
+    sometimes returns NaN for its weight or bias gradient although its input and incoming gradient are
+    finite: in about a third of P2LBEBTI's batches on 2026-11-22, which stopped Mac training at its
+    first update.  It is the one layer norm whose input, from the frozen feature encoder, needs no
+    gradient.  The failure did not happen with the layer norm alone, only inside the model, and
+    ManualLayerNorm had none in 80 batches.  clip_grad_norm_ then spreads the NaN to every gradient."""
+    projection = model.wav2vec2.feature_projection
+    projection.layer_norm = ManualLayerNorm(projection.layer_norm)
+
 def train_wav2vec2(model, dataset, lr_plan, num_epochs=3, lr=5e-5,
-                     max_grad_norm=1.0, log_steps=50, use_bf16=False, on_epoch_end=None):
+                     max_grad_norm=1.0, log_steps=50, use_bf16=False, on_epoch_end=None, grad_accum=1):
     """
     Train Wav2Vec2 Model with PyTorch
     Args:
         model: Wav2Vec2 model
         dataset: Your custom dataset that returns padded batches as dicts
         lr_plan: LRPlan giving the learning rate multiplier of each update; its totalSteps
-            must be num_epochs * len(dataset).  on_epoch_end may start its cool-down.
+            must be num_epochs * updatesPerEpoch(len(dataset), grad_accum).  on_epoch_end may
+            start its cool-down.
         num_epochs: The most epochs to train
         on_epoch_end: Called as on_epoch_end(epoch, global_step, avg_epoch_loss) after each epoch;
             training stops when it returns True
@@ -48,6 +88,9 @@ def train_wav2vec2(model, dataset, lr_plan, num_epochs=3, lr=5e-5,
         max_grad_norm: Max gradient norm for clipping
         log_steps: Steps between logging
         use_bf16: Run the forward pass under bf16 autocast (CUDA only, no GradScaler needed)
+        grad_accum: Batches whose gradients are added together before each update.  With 2,
+            batch_mb 2 trains like batch_mb 4 with about half the memory.  Steps in the log
+            count batches; global_step, the learning rate plan and logging count updates.
     """
     dataloader = DataLoader(dataset, batch_size=None, shuffle=True)
 
@@ -58,11 +101,31 @@ def train_wav2vec2(model, dataset, lr_plan, num_epochs=3, lr=5e-5,
     global_step = 0
     total_loss = 0
     epochLosses = []
+    skippedInARow = 0
+
+    def skipStep(epoch, step, reason, dropPending):
+        # A skipped step skips the logging steps' cache clearing too, so free this step's memory
+        # here; without it, MPS memory grew past its limit after 31 skipped steps.  dropPending
+        # also throws away the gradients added for this update; a NaN loss keeps them, since
+        # that batch added nothing.
+        nonlocal skippedInARow
+        logger.warning(f"Skipping step {epoch + 1}/{step}: {reason}")
+        if dropPending:
+            optimizer.zero_grad()
+        clearDeviceCache()
+        skippedInARow += 1
+        if skippedInARow >= MAX_SKIPPED_STEPS:
+            raise RuntimeError(f"Training stopped at step {epoch + 1}/{step}: {skippedInARow} steps "
+                               f"in a row were skipped for a NaN or infinite loss or gradient")
+
     for epoch in range(num_epochs):
         logger.info(f"Starting epoch {epoch + 1}/{num_epochs}")
         model.train()   # validation in on_epoch_end leaves the model in eval mode
         epoch_loss = 0
 
+        numBatches = len(dataloader)
+        pending = 0          # batches whose gradients have been added since the last update
+        pendingLoss = 0.0
         for step, batch in enumerate(dataloader):
             batch = {k: v.to(model.device) for k, v in batch.items()}
             # bf16 autocast covers the forward pass only. The model computes its CTC loss
@@ -70,38 +133,59 @@ def train_wav2vec2(model, dataset, lr_plan, num_epochs=3, lr=5e-5,
             with torch.autocast(device_type=model.device.type, dtype=torch.bfloat16, enabled=use_bf16):
                 outputs = model(**batch)
             loss = outputs.loss
+            del outputs   # the logits are not needed after the loss
+            lastInUpdate = (step + 1) % grad_accum == 0 or step == numBatches - 1
             if not torch.isfinite(loss):
-                logger.warning(f"Skipping step {epoch + 1}/{step}: loss is {loss.item()}")
-                optimizer.zero_grad()
-                continue
-            loss.backward()
+                # Only this batch is dropped; the batches already added still make an update.
+                reason = f"loss is {loss.item()}"
+                batch = None
+                del loss
+                skipStep(epoch, step, reason, dropPending=False)
+                if not (lastInUpdate and pending > 0):
+                    continue
+            else:
+                # Each batch's loss is a mean, so dividing by grad_accum makes the added
+                # gradients the gradient of the mean loss over the update's batches.
+                (loss / grad_accum).backward()
+                pending += 1
+                pendingLoss += loss.item()
+                epoch_loss += loss.item()
+                if not lastInUpdate:
+                    del loss
+                    continue
+            if pending < grad_accum:
+                # A short update (end of epoch, or a dropped batch): scale its gradients back
+                # to the mean over the batches it has.
+                for p in model.parameters():
+                    if p.grad is not None:
+                        p.grad.mul_(grad_accum / pending)
             gradNorm = torch.nn.utils.clip_grad_norm_(model.parameters(), max_grad_norm)
             if not torch.isfinite(gradNorm):
-                logger.warning(f"Skipping step {epoch + 1}/{step}: gradient norm is {gradNorm.item()}")
-                optimizer.zero_grad()
+                reason = f"gradient norm is {gradNorm.item()}"
+                batch = None
+                del gradNorm
+                pending, pendingLoss = 0, 0.0
+                skipStep(epoch, step, reason, dropPending=True)
                 continue
+            skippedInARow = 0
             optimizer.step()
             scheduler.step()
             optimizer.zero_grad()
-            epoch_loss += loss.item()
-            total_loss += loss.item()
+            updateLoss = pendingLoss / pending
+            pending, pendingLoss = 0, 0.0
+            total_loss += updateLoss
             global_step += 1
             if global_step % log_steps == 0:
                 step_label = f"Step {epoch + 1}/{step}"
                 avg_loss = total_loss / global_step
                 current_lr = scheduler.get_last_lr()[0]
                 logger.info(
-                    f"{step_label}: Loss = {loss.item():.4f}, "
+                    f"{step_label}: Loss = {updateLoss:.4f}, "
                     f"Avg Loss = {avg_loss:.4f}, LR = {current_lr:.2e}"
                 )
                 #memoryStatistics(logger, step_label)
                 #modelMemoryStatistics(logger, model, step_label)
-                if torch.cuda.is_available():
-                    torch.cuda.empty_cache()
-                    logger.warning("Cleared CUDA cache due to fragmentation")
-                elif torch.backends.mps.is_available():
-                    torch.mps.empty_cache()
-                    logger.warning("Cleared MPS cache due to fragmentation")
+                clearDeviceCache()
         avg_epoch_loss = epoch_loss / len(dataloader)
         epochLosses.append(round(avg_epoch_loss, 4))
         logger.info(f"Epoch {epoch + 1} completed. Average loss: {avg_epoch_loss:.4f}")
@@ -123,7 +207,7 @@ PINNED_REVISIONS = {
 if len(sys.argv) < 14:
     usage = """Usage: python train_adapter.py {iso639-3} {databasePath} {audioDirectory} {modelBase}
                     {sampleType} {batchMB} {numEpochs} {learningRage} {warmupPct} {gradNormMax} {minAudioSec}
-                    {useBF16} {loggingSteps}"""
+                    {useBF16} {loggingSteps} [{gradAccum}]"""
     print(usage, file=sys.stderr)
     sys.exit(1)
 targetLang = sys.argv[1]
@@ -139,9 +223,10 @@ gradNormMax = float(sys.argv[10])
 minAudioSec = float(sys.argv[11])
 useBF16Arg = sys.argv[12].lower()
 loggingSteps = int(sys.argv[13])
+gradAccum = max(1, int(sys.argv[14])) if len(sys.argv) > 14 else 1
 
 print("ModelBase", modelBase, "SampleType", sampleType, "BatchSizeMB", batchSizeMB, "NumEpochs", numEpochs, "learningRate", learningRate,
-    "warmupPct", warmupPct, "gradNormMax", gradNormMax, "minAudioSec", minAudioSec, "useBF16", useBF16Arg)
+    "warmupPct", warmupPct, "gradNormMax", gradNormMax, "minAudioSec", minAudioSec, "useBF16", useBF16Arg, "gradAccum", gradAccum)
 
 startTime = time.strftime("%Y-%m-%d %H:%M:%S")
 torch.manual_seed(42)
@@ -203,19 +288,23 @@ elif torch.backends.mps.is_available():
 else:
     device = torch.device("cpu")
 print("device", device)
+if device.type == "mps":
+    avoidMPSLayerNormNaN(model)
+    print("feature_projection.layer_norm computed without the fused MPS kernel")
 model.to(device)
 
 useBF16 = (useBF16Arg == "true" and device.type == "cuda" and torch.cuda.is_bf16_supported())
 
 dataset = MyDataset(sampleDB)
-warmupSteps = int(len(dataset) * numEpochs * warmupPct / 100.0)
+epochUpdates = updatesPerEpoch(len(dataset), gradAccum)
+warmupSteps = int(epochUpdates * numEpochs * warmupPct / 100.0)
 print("warmupSteps", warmupSteps)
 
 modelName = modelBase.replace("/", "-")
 outputDir = os.path.join(os.getenv('FCBH_DATASET_DB'), modelName, targetLang)
 checkpoints = CheckpointManager(modelName, targetLang, processor, isAdapter)
 stopper = EarlyStopper(numEpochs)
-lrPlan = LRPlan(warmupSteps, len(dataset) * numEpochs)
+lrPlan = LRPlan(warmupSteps, epochUpdates * numEpochs)
 hasValidation = validationSet is not None and any(inGroup(s, "all") for s in validationSet)   # the stop needs pruned samples
 epochResults = []
 lastEpoch = 0
@@ -232,7 +321,7 @@ def onEpochEnd(epoch, globalStep, avgLoss):
         decision = stopper.update(epoch, globalStep, result)
         stop = decision == STOP
         if decision == COOLDOWN:
-            lrPlan.startCooldown(globalStep, globalStep + (stopper.cooldownEnd - epoch) * len(dataset))
+            lrPlan.startCooldown(globalStep, globalStep + (stopper.cooldownEnd - epoch) * epochUpdates)
             logger.info(f"Epoch {epoch}: CER has leveled off; cutting the learning rate to zero "
                         f"by epoch {stopper.cooldownEnd}")
         record["validation"] = result
@@ -253,7 +342,8 @@ trainedModel, epochLosses = train_wav2vec2(
         max_grad_norm = gradNormMax,
         log_steps = loggingSteps,
         use_bf16 = useBF16,
-        on_epoch_end = onEpochEnd
+        on_epoch_end = onEpochEnd,
+        grad_accum = gradAccum
 )
 numSamples = countSamples(sampleDB)
 numTensors = len(dataset)
@@ -271,6 +361,7 @@ info = {
     "transformers": transformers.__version__,
     "num_samples": numSamples,                  # after pruning
     "num_batches": numTensors,
+    "grad_accum": gradAccum,                    # batches per update
     "epoch_losses": epochLosses,                # average loss per epoch
     "max_epochs": numEpochs,
     "epochs_run": lastEpoch,

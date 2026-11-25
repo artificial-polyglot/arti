@@ -70,24 +70,21 @@ RUN ${BASE}/miniforge3/bin/hf download facebook/mms-1b \
 ARG MMS_ADAPTER=${BASE}/miniforge3/envs/mms_adapter/bin
 RUN ${BASE}/miniforge3/bin/conda create -y -n mms_adapter python=3.11
 RUN ${BASE}/miniforge3/bin/conda install -y -n mms_adapter -c conda-forge pysoundfile "ffmpeg<9" ffmpeg-python sox
-RUN ${MMS_ADAPTER}/pip install --no-cache-dir numpy
-RUN ${MMS_ADAPTER}/pip install --no-cache-dir --retries 5 --timeout 360 torch torchaudio \
-    --index-url https://download.pytorch.org/whl/cu128
-RUN ${MMS_ADAPTER}/pip install --no-cache-dir --retries 5 --timeout 360 torchcodec \
-    --index-url https://download.pytorch.org/whl/cu128
-RUN ${MMS_ADAPTER}/pip install --no-cache-dir soundfile \
-    "transformers>=4.57,<5" "huggingface-hub>=0.34,<1.0"
+# The pinned versions shared with the Mac (see requirements.txt).  The CUDA 12.8 index is an extra
+# index, so torch, torchaudio and torchcodec come as their +cu128 builds, and everything else
+# (transformers, psutil, sox, uroman, nvidia-npp-cu12 ...) from PyPI.
+COPY Docker/runpod_arti/requirements.txt /tmp/requirements.txt
+RUN ${MMS_ADAPTER}/pip install --no-cache-dir --retries 5 --timeout 360 -r /tmp/requirements.txt \
+    --extra-index-url https://download.pytorch.org/whl/cu128
 RUN ${MMS_ADAPTER}/pip check
-RUN ${MMS_ADAPTER}/python -c "import torch, torchaudio, transformers, soundfile; print(transformers.__version__)"
-RUN ${MMS_ADAPTER}/pip install --no-cache-dir psutil
-RUN ${MMS_ADAPTER}/pip install --no-cache-dir sox
-RUN ${MMS_ADAPTER}/pip install --no-cache-dir nvidia-npp-cu12
-RUN ${MMS_ADAPTER}/pip install --no-cache-dir uroman && \
-    cp ${MMS_ADAPTER}/uroman ${MMS_ADAPTER}/uroman.pl
+# torchcodec's CUDA build loads NVIDIA's NPP libraries, so their path must be set before it is imported.
+ENV LD_LIBRARY_PATH=${BASE}/miniforge3/envs/mms_adapter/lib/python3.11/site-packages/nvidia/npp/lib:$LD_LIBRARY_PATH
+RUN ${MMS_ADAPTER}/python -c "import torch, torchaudio, torchcodec, transformers, soundfile; \
+    print(torch.__version__, transformers.__version__); assert torch.version.cuda, 'torch is not a CUDA build'"
+RUN cp ${MMS_ADAPTER}/uroman ${MMS_ADAPTER}/uroman.pl
 RUN ${MMS_ADAPTER}/python -c "import torch; \
     torch.hub.download_url_to_file('https://dl.fbaipublicfiles.com/mms/torchaudio/ctc_alignment_mling_uroman/model.pt', \
     '/tmp/ctc_alignment_mling_uroman_model.pt')"
-ENV LD_LIBRARY_PATH=${BASE}/miniforge3/envs/mms_adapter/lib/python3.11/site-packages/nvidia/npp/lib:$LD_LIBRARY_PATH
 
 # Create and populated the mms_asr environment
 #ARG MMS_ASR=${BASE}/miniforge3/envs/mms_asr/bin

@@ -195,6 +195,9 @@ func (r *RequestValidator) checkTraining2(req *request.Training2) {
 		if req.LoggingSteps == 0 {
 			r.add("logging_steps is required in Training2")
 		}
+		if req.GradAccum < 0 {
+			r.add("grad_accum in Training2 cannot be negative")
+		}
 	}
 }
 

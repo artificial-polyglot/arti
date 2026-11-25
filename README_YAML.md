@@ -50,6 +50,8 @@ timestamps:
 training2:
   model_base: facebook/mms-1b
   num_epochs: 16
+  # grad_accum: 2             # optional: add the gradients of 2 batches before each update, so
+  #                           # batch_mb: 2 trains like batch_mb: 4 in half the memory (for the Mac)
 
 speech_to_text:
   qa_align: yes

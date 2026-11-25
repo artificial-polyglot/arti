@@ -253,6 +253,7 @@ type Training2 struct {
 	MinAudioSec  float64 `yaml:"min_audio_sec,omitempty" json:"min_audio_sec,omitempty"`
 	UseBF16      bool    `yaml:"use_bf16,omitempty" json:"use_bf16,omitempty"`
 	LoggingSteps int     `yaml:"logging_steps,omitempty" json:"logging_steps,omitempty"`
+	GradAccum    int     `yaml:"grad_accum,omitempty" json:"grad_accum,omitempty"` // batches per update; 0 or 1 is one
 	NoTraining   bool    `yaml:"no_training,omitempty" json:"no_training,omitempty"`
 }
 

@@ -139,7 +139,8 @@ func (t *Wav2Vec2Trainer) Train(files []generic.InputFile) *log.Status {
 		strconv.FormatFloat(t.args.GradNormMax, 'f', -1, 64),  // 10
 		strconv.FormatFloat(t.args.MinAudioSec, 'f', -1, 64),  // 11
 		strconv.FormatBool(t.args.UseBF16),                    // 12
-		strconv.Itoa(t.args.LoggingSteps))                     // 13
+		strconv.Itoa(t.args.LoggingSteps),                     // 13
+		strconv.Itoa(max(1, t.args.GradAccum)))                // 14
 	return status
 }
 

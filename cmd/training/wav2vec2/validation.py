@@ -175,12 +175,18 @@ def cutWithGaps(phrases):
 def runValidation(model, processor, samples, batchSizeMB, useBF16):
     """Greedy ASR on every validation sample, as mms_asr.py does without a decoder.
     Returns {group: {"cer", "num_samples", "empty_fraction"}} for each of VALIDATION_GROUPS."""
+    # MPS keeps memory for every input shape it has run, and emptying its cache does not free it.
+    # Validation's 1694 batch lengths took P2LBEBTI's Mac runs past the memory limit after epoch 1
+    # (run 00017 and its rerun, 2026-11-23), so on MPS each batch is padded to a multiple of half a
+    # second, giving about 96 shapes.  The padding is masked, as within-batch padding already is.
+    # CUDA batches are unchanged.
+    padMultiple = 8000 if model.device.type == "mps" else None
     model.eval()
     transcripts = []
     with torch.no_grad():
         for batch in validationBatches(samples, batchSizeMB):
             features = [{"input_values": s.inputValues, "attention_mask": s.attentionMask} for s in batch]
-            padded = processor.pad(features, padding=True, return_tensors="pt")
+            padded = processor.pad(features, padding=True, pad_to_multiple_of=padMultiple, return_tensors="pt")
             inputs = {k: v.to(model.device) for k, v in padded.items()}
             with torch.autocast(device_type=model.device.type, dtype=torch.bfloat16, enabled=useBF16):
                 logits = model(**inputs).logits
