@@ -28,21 +28,29 @@ import (
 	"sync"
 )
 
-// The names of arti's secrets.  Only these belong in the Keychain; other settings, such as
-// S3_ENDPOINT_URL and SMTP_HOST_NAME, stay ordinary environment variables.
+// The names of arti's secrets, and of the settings kept with them (S3_ENDPOINT_URL, S3_REGION and
+// the SMTP host, port and sender), all held in the Keychain on the Mac.
 const (
-	S3AccessKeyID               = "S3_ACCESS_KEY_ID"
-	S3SecretAccessKey           = "S3_SECRET_ACCESS_KEY"
-	NtfyAPIToken                = "NTFY_API_TOKEN"
-	SMTPPassword                = "SMTP_PASSWORD"
-	FCBHDBPKey                  = "FCBH_DBP_KEY"
-	RunPodAPIKey                = "RUNPOD_API_KEY"
-	CloudflareZeroTrustAPIToken = "CLOUDFLARE_ZERO_TRUST_API_TOKEN"
+	S3AccessKeyID      = "S3_ACCESS_KEY_ID"
+	S3SecretAccessKey  = "S3_SECRET_ACCESS_KEY"
+	S3Region           = "S3_REGION"
+	S3EndpointURL      = "S3_ENDPOINT_URL"
+	NtfyAPIToken       = "NTFY_API_TOKEN"
+	SMTPSenderEmail    = "SMTP_SENDER_EMAIL"
+	SMTPHostName       = "SMTP_HOST_NAME"
+	SMTPHostPort       = "SMTP_HOST_PORT"
+	SMTPPassword       = "SMTP_PASSWORD"
+	FCBHDBPKey         = "FCBH_DBP_KEY"
+	RunPodAPIKey       = "RUNPOD_API_KEY" // This is not yet set GNG 11/24/26
+	CloudFlareAPIToken = "CLOUDFLARE_API_TOKEN"
+	ModalTokenID       = "MODAL_TOKEN_ID"     // used by cmd/dispatch/modal/run_modal.sh
+	ModalTokenSecret   = "MODAL_TOKEN_SECRET" // used by cmd/dispatch/modal/run_modal.sh
 )
 
 // Names lists every secret above.  The arti_secret command gives out only these.
-var Names = []string{S3AccessKeyID, S3SecretAccessKey, NtfyAPIToken, SMTPPassword, FCBHDBPKey,
-	RunPodAPIKey, CloudflareZeroTrustAPIToken}
+var Names = []string{S3AccessKeyID, S3SecretAccessKey, S3Region, S3EndpointURL,
+	NtfyAPIToken, SMTPSenderEmail, SMTPHostName, SMTPHostPort, SMTPPassword,
+	FCBHDBPKey, RunPodAPIKey, CloudFlareAPIToken, ModalTokenID, ModalTokenSecret}
 
 var (
 	mu    sync.Mutex
