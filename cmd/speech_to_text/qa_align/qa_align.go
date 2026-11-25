@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 
 	"github.com/artificial-polyglot/arti/db"
 	"github.com/artificial-polyglot/arti/generic"
@@ -121,6 +122,17 @@ func (a *QAAlign) ProcessFiles() *log.Status {
 	return nil
 }
 
+// audioDirectory is where input.AWSS3Input downloaded the file at the start of the run,
+// FCBH_DATASET_FILES/{S3 prefix}.  A file:// file is read where it is, so input.Download ignores it.
+func audioDirectory(file generic.InputFile) string {
+	s3Path, isS3 := strings.CutPrefix(file.BaseURL, "s3://")
+	if !isS3 {
+		return ""
+	}
+	_, prefix, _ := strings.Cut(s3Path, "/")
+	return filepath.Join(os.Getenv("FCBH_DATASET_FILES"), prefix)
+}
+
 // pruneBooks restricts files to those selected by a.testament, matching the
 // filtering done by precheck.pruneBooksByRequest for other request types.
 func (a *QAAlign) pruneBooks(files []generic.InputFile) []generic.InputFile {
@@ -136,11 +148,13 @@ func (a *QAAlign) pruneBooks(files []generic.InputFile) []generic.InputFile {
 func (a *QAAlign) processFile(file generic.InputFile, tempDir string) *log.Status {
 	var status *log.Status
 	log.Info(a.ctx, "QA_Align", file.BookId, file.Chapter)
-	status = input.Download(&file, a.ctx, a.s3Client, tempDir)
+	// The chapter's mp3 and its wav are kept beside the files downloaded at the start of the run,
+	// where training also writes the wavs, so neither is repeated.  Only the clips go in tempDir.
+	status = input.Download(&file, a.ctx, a.s3Client, audioDirectory(file))
 	if status != nil {
 		return status
 	}
-	wavFile, status := ffmpeg.ConvertMp3ToWav(a.ctx, tempDir, file.FilePath())
+	wavFile, status := ffmpeg.ConvertMp3ToWav(a.ctx, file.Directory, file.FilePath())
 	if status != nil {
 		return status
 	}
