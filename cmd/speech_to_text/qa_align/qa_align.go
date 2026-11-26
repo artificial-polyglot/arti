@@ -23,6 +23,8 @@ type FARequest struct {
 	ScriptId      int64   `json:"script_id"`
 	AudioPath     string  `json:"audio"`
 	BeginTS       float64 `json:"begin_ts"`
+	EndTS         float64 `json:"end_ts"`
+	Clip          bool    `json:"clip"` // qa_align.py reads only BeginTS to EndTS of the audio file
 	ReferenceText string  `json:"text"`
 }
 
@@ -54,11 +56,6 @@ func NewQAAlign(ctx context.Context, conn db.DBAdapter, lang string, sttLang str
 // ProcessFiles will perform Auto Speech Recognition on these files
 func (a *QAAlign) ProcessFiles() *log.Status {
 	var status *log.Status
-	tempDir, err := os.MkdirTemp(os.Getenv(`FCBH_DATASET_TMP`), "qa_align_")
-	if err != nil {
-		return log.Error(a.ctx, 500, err, `Error creating temp dir`)
-	}
-	defer os.RemoveAll(tempDir)
 	var lang = a.lang
 	if a.sttLang != "" {
 		lang = a.sttLang
@@ -114,7 +111,7 @@ func (a *QAAlign) ProcessFiles() *log.Status {
 	}
 	files = a.pruneBooks(files)
 	for _, file := range files {
-		status = a.processFile(file, tempDir)
+		status = a.processFile(file)
 		if status != nil {
 			return status
 		}
@@ -145,11 +142,11 @@ func (a *QAAlign) pruneBooks(files []generic.InputFile) []generic.InputFile {
 	return results
 }
 
-func (a *QAAlign) processFile(file generic.InputFile, tempDir string) *log.Status {
+func (a *QAAlign) processFile(file generic.InputFile) *log.Status {
 	var status *log.Status
 	log.Info(a.ctx, "QA_Align", file.BookId, file.Chapter)
 	// The chapter's mp3 and its wav are kept beside the files downloaded at the start of the run,
-	// where training also writes the wavs, so neither is repeated.  Only the clips go in tempDir.
+	// where training also writes the wavs, so neither is repeated.
 	status = input.Download(&file, a.ctx, a.s3Client, audioDirectory(file))
 	if status != nil {
 		return status
@@ -184,18 +181,26 @@ func (a *QAAlign) processFile(file generic.InputFile, tempDir string) *log.Statu
 			}
 			audioFiles = versePieces(audioFiles, phrases)
 		}
-		audioFiles, status = ffmpeg.ChopByTimestamp(a.ctx, tempDir, wavFile, audioFiles)
-		if status != nil {
-			return status
+		// Each clip is read straight from the chapter wav by qa_align.py, at exactly its timestamps.
+		// (ffmpeg's copy cut, used before, moved clip edges to 1024-sample packet boundaries.)
+		var clips []db.Audio
+		for _, ts := range audioFiles {
+			if ts.BeginTS == 0.0 && ts.EndTS == 0.0 {
+				continue
+			}
+			ts.AudioVerseWav = wavFile
+			clips = append(clips, ts)
 		}
+		audioFiles = clips
 	}
+	cut := file.ScriptLine == "" // a script line's file is the whole clip
 	verses := FilterLongClips(a.ctx, groupByVerse(audioFiles))
 	for _, clips := range verses {
 		ts := clips[0]
 		log.Info(a.ctx, ts.BookId, ts.ChapterNum, ts.VerseStr, "sid:", ts.ScriptId, "pieces:", len(clips))
 		var results []QAAlignResult
 		for _, clip := range clips {
-			result, status1 := a.transcribe(clip)
+			result, status1 := a.transcribe(clip, cut)
 			if status1 != nil {
 				return status1
 			}
@@ -212,12 +217,14 @@ func (a *QAAlign) processFile(file generic.InputFile, tempDir string) *log.Statu
 
 // transcribe sends one clip and its text to qa_align.py, which returns the ASR transcript and the
 // forced alignment of the text, with char times relative to the start of the clip.
-func (a *QAAlign) transcribe(clip db.Audio) (QAAlignResult, *log.Status) {
+func (a *QAAlign) transcribe(clip db.Audio, cut bool) (QAAlignResult, *log.Status) {
 	var result QAAlignResult
 	var request FARequest
 	request.ScriptId = clip.ScriptId
 	request.AudioPath = clip.AudioVerseWav
 	request.BeginTS = clip.BeginTS
+	request.EndTS = clip.EndTS
+	request.Clip = cut
 	request.ReferenceText = clip.Text
 	content, err := json.Marshal(request)
 	if err != nil {
