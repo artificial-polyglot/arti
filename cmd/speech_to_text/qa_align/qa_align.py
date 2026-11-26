@@ -3,6 +3,7 @@ os.environ["PYTORCH_ENABLE_MPS_FALLBACK"] = "1"
 import sys
 import glob
 import json
+import time
 from transformers import Wav2Vec2ForCTC
 from transformers import AutoProcessor
 from transformers import Wav2Vec2Config
@@ -97,25 +98,111 @@ else:
 model = model.to(device)
 vocab = processor.tokenizer.get_vocab()
 id2char = {v: k for k, v in vocab.items()}
-for line in sys.stdin:
-    data = json.loads(line)
-    audioFile = data['audio']
-    reference_text = data['text']
-    sample, sampleRate = sf.read(audioFile, dtype="float32")
+
+# Batching.  Each request is a chapter's clips.  The model runs on BATCH_CLIPS clips at a time,
+# sorted by length so little padding is added, and at most BATCH_SECONDS of padded audio.  The
+# padding is masked (attention_mask), and each clip's frames are cut back to its own length before
+# forced alignment, so the batch changes only floating-point rounding.  A model whose
+# feat_extract_norm is "group" takes no attention mask, so its padding would change its output:
+# it is run one clip at a time.
+unbatched = model.config.feat_extract_norm == "group"
+if unbatched:
+    BATCH_CLIPS, BATCH_SECONDS = 1, float("inf")
+elif device == 'cuda':
+    BATCH_CLIPS, BATCH_SECONDS = 32, 240.0
+else:
+    BATCH_CLIPS, BATCH_SECONDS = 8, 60.0
+blank = processor.tokenizer.pad_token_id  # CTC blank index
+
+# Timing: seconds spent per stage, summed over clips and printed every TIMING_EVERY clips and at
+# the end.  "wait" is the time between sending one chapter's results and receiving the next
+# chapter, i.e. Go's share (setup of the chapter, database writes, the pipe).
+TIMING_EVERY = 1000
+timing = {"wait": 0.0, "read": 0.0, "model": 0.0, "align": 0.0, "audio": 0.0}
+numClips = 0
+numBatches = 0
+
+def sync():
+    if device == 'cuda':
+        torch.cuda.synchronize()
+    elif device == 'mps':
+        torch.mps.synchronize()
+
+def printTiming():
+    if numClips == 0:
+        return
+    total = sum(v for k, v in timing.items() if k != "audio")
+    parts = ", ".join(f"{k} {timing[k] / numClips * 1000:.1f}" for k in ("wait", "read", "model", "align"))
+    print(f"qa_align timing: {numClips} clips in {numBatches} batches, {timing['audio'] / numClips:.2f} s audio each, "
+          f"ms per clip: {parts}, total {total / numClips * 1000:.1f} "
+          f"(model {timing['model'] / total * 100:.0f}%, align {timing['align'] / total * 100:.0f}%, "
+          f"wait {timing['wait'] / total * 100:.0f}%)", file=sys.stderr, flush=True)
+
+def readClip(clip):
+    audioFile = clip['audio']
+    if clip.get('clip'):
+        # A clip of the chapter wav, read at exactly its timestamps (end_ts 0 is the end of the file)
+        start = round(clip['begin_ts'] * 16000)
+        stop = round(clip['end_ts'] * 16000) if clip['end_ts'] > 0 else None
+        sample, sampleRate = sf.read(audioFile, start=start, stop=stop, dtype="float32")
+    else:
+        sample, sampleRate = sf.read(audioFile, dtype="float32")
     if sampleRate != 16000:
         raise ValueError(f"{audioFile}: expected 16000 Hz audio, got {sampleRate}")
     if sample.ndim > 1:          # just in case a clip is stereo
         sample = sample.mean(axis=1)
+    return sample
+
+def prepareInput(sample):
+    # Each clip is normalized by the processor on its own, as when clips were sent one at a time,
+    # so a clip's input values do not depend on the others in its batch.
     inputs = processor(sample, sampling_rate=16_000, return_tensors="pt")
-    if model.config.feat_extract_norm == "group": # Needed for wav2vec2ctc models
+    if unbatched:
         inputs.pop("attention_mask", None)
     inputs = ensureMinimumTensorSize(inputs, 3200, 0)
-    inputs = {name: tensor.to(device) for name, tensor in inputs.items()}
+    values = inputs['input_values'][0]
+    mask = inputs['attention_mask'][0] if 'attention_mask' in inputs else None
+    return values, mask
+
+def makeBatches(lengths):
+    # Indexes of the clips, longest first, grouped into batches within BATCH_CLIPS and BATCH_SECONDS
+    order = sorted(range(len(lengths)), key=lambda i: lengths[i], reverse=True)
+    batches = []
+    batch = []
+    for i in order:
+        # the batch is padded to its first (longest) clip
+        if batch and (len(batch) >= BATCH_CLIPS or lengths[batch[0]] * (len(batch) + 1) / 16000 > BATCH_SECONDS):
+            batches.append(batch)
+            batch = []
+        batch.append(i)
+    if batch:
+        batches.append(batch)
+    return batches
+
+def runBatch(prepared, batch):
+    # Returns each clip's log_probs [1, T_i, V] and logits argmax [1, T_i], trimmed to its own frames
+    maxLen = max(prepared[i][0].shape[-1] for i in batch)
+    values = torch.zeros((len(batch), maxLen), dtype=prepared[batch[0]][0].dtype)
+    mask = torch.zeros((len(batch), maxLen), dtype=torch.long)
+    for row, i in enumerate(batch):
+        v, m = prepared[i]
+        values[row, :v.shape[-1]] = v
+        mask[row, :v.shape[-1]] = m if m is not None else 1
+    inputs = {'input_values': values.to(device)}
+    if not unbatched:
+        inputs['attention_mask'] = mask.to(device)
     with torch.no_grad():
-        logits = model(**inputs).logits # [1, T, V]
+        logits = model(**inputs).logits # [B, T, V]
     log_probs = torch.nn.functional.log_softmax(logits, dim=-1)
-    # Create transcript
-    pred_ids = torch.argmax(logits, dim=-1)          # [1, T]
+    pred_ids = torch.argmax(logits, dim=-1)          # [B, T]
+    outputs = []
+    for row, i in enumerate(batch):
+        length = prepared[i][0].shape[-1]
+        frames = int(model._get_feat_extract_output_lengths(torch.tensor(length)).item())
+        outputs.append((log_probs[row:row + 1, :frames].contiguous(), pred_ids[row:row + 1, :frames]))
+    return outputs
+
+def alignClip(sample, reference_text, log_probs, pred_ids):
     transcript = processor.batch_decode(pred_ids)[0] # collapses repeats, drops blank, '|' -> space
     # Convert reference text to token indices using your adapter vocab
     normalized = normalizeText(reference_text)
@@ -133,10 +220,9 @@ for line in sys.stdin:
             frame_alignment, scores = torchaudio.functional.forced_align(
                 log_probs,
                 tokens_tensor,
-                blank=processor.tokenizer.pad_token_id  # CTC blank index
+                blank=blank
             )
             # Each frame is typically 20ms (model-dependent)
-            # frame_duration = 0.02  # seconds
             frame_duration = (len(sample) / 16000) / log_probs.shape[1] # recent change Claude 8/24/26
             token_boundaries = torchaudio.functional.merge_tokens(
                 frame_alignment[0], scores[0]
@@ -158,13 +244,43 @@ for line in sys.stdin:
             # long text) - skip alignment for this verse rather than
             # crashing the whole run.
             print(f"forced_align failed, skipping verse: {e}", file=sys.stderr)
-    result = {
+    return {
         "transcript": transcript,
         "alignment": char_timestamps,
     }
-    sys.stdout.write(json.dumps(result))
+
+lastSent = None
+for line in sys.stdin:
+    tStart = time.perf_counter()
+    if lastSent is not None:
+        timing["wait"] += tStart - lastSent
+    clips = json.loads(line)['clips']
+    samples = [readClip(c) for c in clips]
+    prepared = [prepareInput(s) for s in samples]
+    tRead = time.perf_counter()
+    timing["read"] += tRead - tStart
+    results = [None] * len(clips)
+    for batch in makeBatches([p[0].shape[-1] for p in prepared]):
+        tBatch = time.perf_counter()
+        outputs = runBatch(prepared, batch)
+        sync()
+        tModel = time.perf_counter()
+        for i, (log_probs, pred_ids) in zip(batch, outputs):
+            results[i] = alignClip(samples[i], clips[i]['text'], log_probs, pred_ids)
+        tAlign = time.perf_counter()
+        timing["model"] += tModel - tBatch
+        timing["align"] += tAlign - tModel
+        numBatches += 1
+        before = numClips
+        numClips += len(batch)
+        if numClips // TIMING_EVERY > before // TIMING_EVERY:
+            printTiming()
+    timing["audio"] += sum(len(s) for s in samples) / 16000
+    sys.stdout.write(json.dumps(results))
     sys.stdout.write("\n")
     sys.stdout.flush()
+    lastSent = time.perf_counter()
+printTiming()
 
 ## Testing
 ## cd Documents/go2/dataset/mms

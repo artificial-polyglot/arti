@@ -195,19 +195,27 @@ func (a *QAAlign) processFile(file generic.InputFile) *log.Status {
 	}
 	cut := file.ScriptLine == "" // a script line's file is the whole clip
 	verses := FilterLongClips(a.ctx, groupByVerse(audioFiles))
+	var chapterClips []db.Audio
+	for _, clips := range verses {
+		chapterClips = append(chapterClips, clips...)
+	}
+	if len(chapterClips) == 0 {
+		return nil
+	}
+	fst := chapterClips[0]
+	log.Info(a.ctx, fst.BookId, fst.ChapterNum, "pieces:", len(chapterClips))
+	results, status := a.transcribe(chapterClips, cut)
+	if status != nil {
+		return status
+	}
+	next := 0
 	for _, clips := range verses {
 		ts := clips[0]
-		log.Info(a.ctx, ts.BookId, ts.ChapterNum, ts.VerseStr, "sid:", ts.ScriptId, "pieces:", len(clips))
-		var results []QAAlignResult
-		for _, clip := range clips {
-			result, status1 := a.transcribe(clip, cut)
-			if status1 != nil {
-				return status1
-			}
-			results = append(results, result)
-		}
+		//log.Info(a.ctx, ts.BookId, ts.ChapterNum, ts.VerseStr, "sid:", ts.ScriptId, "pieces:", len(clips))
+		verseResults := results[next : next+len(clips)]
+		next += len(clips)
 		request := FARequest{ScriptId: ts.ScriptId, BeginTS: ts.BeginTS}
-		status = processAlignResult(a.conn, request, mergePieceResults(ts.BeginTS, clips, results))
+		status = processAlignResult(a.conn, request, mergePieceResults(ts.BeginTS, clips, verseResults))
 		if status != nil {
 			return status
 		}
@@ -215,30 +223,43 @@ func (a *QAAlign) processFile(file generic.InputFile) *log.Status {
 	return nil
 }
 
-// transcribe sends one clip and its text to qa_align.py, which returns the ASR transcript and the
-// forced alignment of the text, with char times relative to the start of the clip.
-func (a *QAAlign) transcribe(clip db.Audio, cut bool) (QAAlignResult, *log.Status) {
-	var result QAAlignResult
-	var request FARequest
-	request.ScriptId = clip.ScriptId
-	request.AudioPath = clip.AudioVerseWav
-	request.BeginTS = clip.BeginTS
-	request.EndTS = clip.EndTS
-	request.Clip = cut
-	request.ReferenceText = clip.Text
-	content, err := json.Marshal(request)
+// FAChapter is one request to qa_align.py: all the clips of a chapter, which it transcribes in
+// batches, returning one result per clip in the same order.
+type FAChapter struct {
+	Clips []FARequest `json:"clips"`
+}
+
+// transcribe sends the clips and their texts to qa_align.py, which returns for each clip the ASR
+// transcript and the forced alignment of the text, with char times relative to the start of the clip.
+func (a *QAAlign) transcribe(clips []db.Audio, cut bool) ([]QAAlignResult, *log.Status) {
+	var results []QAAlignResult
+	var chapter FAChapter
+	for _, clip := range clips {
+		var request FARequest
+		request.ScriptId = clip.ScriptId
+		request.AudioPath = clip.AudioVerseWav
+		request.BeginTS = clip.BeginTS
+		request.EndTS = clip.EndTS
+		request.Clip = cut
+		request.ReferenceText = clip.Text
+		chapter.Clips = append(chapter.Clips, request)
+	}
+	content, err := json.Marshal(chapter)
 	if err != nil {
-		return result, log.Error(a.ctx, 500, err, "Could not Marshal FARequest")
+		return results, log.Error(a.ctx, 500, err, "Could not Marshal FAChapter")
 	}
 	response, status := a.mmsAsrPy.Process(string(content))
 	if status != nil {
-		return result, status
+		return results, status
 	}
-	err = json.Unmarshal([]byte(response), &result)
+	err = json.Unmarshal([]byte(response), &results)
 	if err != nil {
-		return result, log.Error(a.ctx, 500, err, "Could not unmarshal qa_align.py result")
+		return results, log.Error(a.ctx, 500, err, "Could not unmarshal qa_align.py results")
 	}
-	return result, nil
+	if len(results) != len(clips) {
+		return results, log.ErrorNoErr(a.ctx, 500, "qa_align.py returned", len(results), "results for", len(clips), "clips")
+	}
+	return results, nil
 }
 
 func (a *QAAlign) selectScriptLine(scriptLine string) (db.Audio, *log.Status) {
