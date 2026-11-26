@@ -5,6 +5,7 @@
 #   Docker/runpod_arti/build_image.sh v0.1.143
 set -euo pipefail
 set -x
+ntfy_token=$(go run ./utility/secret/arti_secret NTFY_API_TOKEN)
 
 if [ $# -ne 1 ]; then
     echo "usage: $0 version (e.g. v0.1.143)" >&2
@@ -24,6 +25,8 @@ found=$(docker run --rm --platform linux/amd64 --entrypoint find runpod_arti / \
 if [ -n "$found" ]; then
     echo "not pushing: the image holds secret files:" >&2
     echo "$found" >&2
+    curl -d "Build ${version} failed" https://ntfy.sh/arti2 \
+        -H "Authorization: Bearer ${ntfy_token}"
     exit 1
 fi
 echo "no secret files in the image"
@@ -32,3 +35,6 @@ set -x
 docker login
 docker tag runpod_arti garyngriswold/runpod_arti:${version}
 docker push garyngriswold/runpod_arti:${version}
+
+curl -d "Build ${version} finished" https://ntfy.sh/arti2 \
+    -H "Authorization: Bearer ${ntfy_token}"
