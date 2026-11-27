@@ -23,41 +23,10 @@ type Ident struct {
 	VersionName    string
 }
 
-type Script struct {
-	ScriptId      int
-	DatasetId     int
-	BookId        string
-	ChapterNum    int
-	ChapterEnd    int
-	VerseStr      string
-	VerseEnd      string
-	VerseNum      int
-	AudioFile     string
-	ScriptNum     string
-	UsfmStyle     string
-	Person        string
-	Actor         string
-	ScriptText    string
-	URoman        string
-	ScriptTexts   []string
-	ScriptBeginTS float64
-	ScriptEndTS   float64
-}
-
-type Word struct {
-	VerseStr    string
-	WordId      int
-	ScriptId    int
-	WordSeq     int
-	VerseNum    int
-	TType       string
-	Word        string
-	WordPunct   string
-	WordBeginTS float64
-	WordEndTS   float64
-	FAScore     float64
-	WordEncoded []float64 // Used by FASTTEXT
-}
+// Script and Word are defined in generic (see generic/scripts.go), so read/core can use them
+// without importing db.
+type Script = generic.Script
+type Word = generic.Word
 
 type Timestamp struct {
 	Id        int

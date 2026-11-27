@@ -1,4 +1,4 @@
-package read
+package core
 
 type StylePair struct {
 	Style    string

@@ -1,4 +1,4 @@
-package read
+package core
 
 import (
 	"strings"
@@ -40,8 +40,8 @@ func isIgnorable(r rune) bool {
 	return false
 }
 
-// stripIgnorable removes the runes that isIgnorable identifies.
-func stripIgnorable(s string) string {
+// StripIgnorable removes the runes that isIgnorable identifies.
+func StripIgnorable(s string) string {
 	return strings.Map(func(r rune) rune {
 		if isIgnorable(r) {
 			return -1

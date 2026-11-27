@@ -4,7 +4,7 @@ import (
 	"strings"
 
 	"github.com/artificial-polyglot/arti/generic"
-	"github.com/artificial-polyglot/arti/read"
+	"github.com/artificial-polyglot/arti/read/core"
 	"github.com/artificial-polyglot/arti/utility/diff"
 	"github.com/sergi/go-diff/diffmatchpatch"
 )
@@ -87,7 +87,7 @@ func applySpaceHyphen(vs generic.Verse2) (string, []SpaceHyphenChange) {
 
 func stripSpaceHyphen(s string) string {
 	return strings.Map(func(r rune) rune {
-		if isHyphen(r) || read.IsSpace(r) {
+		if isHyphen(r) || core.IsSpace(r) {
 			return -1
 		}
 		return r

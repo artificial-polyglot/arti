@@ -69,7 +69,7 @@ func ValidateFilesWASM(req request.Request, filePaths []string, isSFM bool) []st
 		switch strings.ToLower(filepath.Ext(p)) {
 		case ".usx":
 			usx = append(usx, file)
-		case ".sfm":
+		case ".sfm", ".usfm":
 			sfm = append(sfm, file)
 		case ".mp3":
 			mp3 = append(mp3, file)

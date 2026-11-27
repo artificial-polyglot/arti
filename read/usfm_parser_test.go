@@ -62,6 +62,7 @@ func selectScripts(conn db.DBAdapter, t *testing.T) {
 	}
 }
 
+// This test was written to access AWS
 func TestUSXUSFMCompare(t *testing.T) {
 	ctx := context.Background()
 	log.SetOutput("stderr")

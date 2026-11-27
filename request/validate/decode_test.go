@@ -305,8 +305,17 @@ func TestValidateAllWASM(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if errs := ValidateAllWASM(good); len(errs) > 0 {
+	audio := []string{"N2_CCP_BBS_037_MRK_009_VOX.mp3"}
+	text := []TextFile{{Name: "41MRKCCP.usfm", Content: []byte("\\id MRK\n\\c 9\n\\p\n\\v 1 Words of the verse.\n")}}
+	if errs := ValidateAllWASM(good, audio, text); len(errs) > 0 {
 		t.Errorf("expected no error, got:\n%s", strings.Join(errs, "\n"))
+	}
+	badText := []TextFile{{Name: "41MRKCCP.SFM", Content: []byte("\\id MRK\n\\c 9\n\\v 1 Bad \xff text\n")}}
+	if errs := ValidateAllWASM(good, audio, badText); len(errs) != 1 || !strings.Contains(errs[0], "UTF-8") {
+		t.Errorf("expected one UTF-8 error from reading the text, got:\n%s", strings.Join(errs, "\n"))
+	}
+	if errs := ValidateAllWASM(good, nil, nil); len(errs) != 1 {
+		t.Errorf("expected one \"no upload files\" error, got:\n%s", strings.Join(errs, "\n"))
 	}
 
 	bad := validRequest()
@@ -316,14 +325,14 @@ func TestValidateAllWASM(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	errs := ValidateAllWASM(badJSON)
+	errs := ValidateAllWASM(badJSON, nil, nil)
 	for _, want := range []string{"username: is empty", "Only 1 source field can be set on SpeechToText"} {
 		if !containsError(errs, want) {
 			t.Errorf("expected an error containing %q, got:\n%s", want, strings.Join(errs, "\n"))
 		}
 	}
 
-	errs = ValidateAllWASM([]byte(`{"dataset_name": `))
+	errs = ValidateAllWASM([]byte(`{"dataset_name": `), nil, nil)
 	if len(errs) != 1 {
 		t.Errorf("expected one JSON error, got %v", errs)
 	}

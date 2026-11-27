@@ -6,7 +6,7 @@ import (
 	"strings"
 
 	"github.com/artificial-polyglot/arti/input/precheck"
-	"github.com/artificial-polyglot/arti/read"
+	"github.com/artificial-polyglot/arti/read/core"
 	"github.com/artificial-polyglot/arti/request"
 )
 
@@ -28,14 +28,15 @@ func ValidateAllWASM(jsonBytes []byte, audioNames []string, textFiles []TextFile
 		return []string{err.Error()}
 	}
 	errors := ValidateRequest(context.Background(), &req)
-	filenames := audioNames
+	filenames := make([]string, 0, len(audioNames)+len(textFiles))
+	filenames = append(filenames, audioNames...)
 	for _, txt := range textFiles {
 		filenames = append(filenames, txt.Name)
 	}
 	errors2 := precheck.ValidateFilesWASM(req, filenames, true)
 	errors = append(errors, errors2...)
 	for _, file := range textFiles {
-		errors3 := read.ValidateTextFileWASM(req, file.Name, file.Content)
+		errors3 := core.ValidateTextFileWASM(req, file.Name, file.Content)
 		errors = append(errors, errors3...)
 	}
 	return errors
