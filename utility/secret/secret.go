@@ -41,16 +41,17 @@ const (
 	SMTPHostPort       = "SMTP_HOST_PORT"
 	SMTPPassword       = "SMTP_PASSWORD"
 	FCBHDBPKey         = "FCBH_DBP_KEY"
-	RunPodAPIKey       = "RUNPOD_API_KEY" // This is not yet set GNG 11/24/26
+	RunPodAPIKey       = "RUNPOD_API_KEY"
 	CloudFlareAPIToken = "CLOUDFLARE_API_TOKEN"
 	ModalTokenID       = "MODAL_TOKEN_ID"     // used by cmd/dispatch/modal/run_modal.sh
 	ModalTokenSecret   = "MODAL_TOKEN_SECRET" // used by cmd/dispatch/modal/run_modal.sh
+	DockerHubToken     = "DOCKERHUB_TOKEN"
 )
 
 // Names lists every secret above.  The arti_secret command gives out only these.
 var Names = []string{S3AccessKeyID, S3SecretAccessKey, S3Region, S3EndpointURL,
 	NtfyAPIToken, SMTPSenderEmail, SMTPHostName, SMTPHostPort, SMTPPassword,
-	FCBHDBPKey, RunPodAPIKey, CloudFlareAPIToken, ModalTokenID, ModalTokenSecret}
+	FCBHDBPKey, RunPodAPIKey, CloudFlareAPIToken, ModalTokenID, ModalTokenSecret, DockerHubToken}
 
 var (
 	mu    sync.Mutex

@@ -62,7 +62,7 @@ def main():
         print(f"wrote {out_path}")
 
     else:
-        endpoint = "fzfyyzux8a5dhi"
+        endpoint = "gb0sb7j7fauouy"
         api_key = secret("RUNPOD_API_KEY")
 
         url = f"https://api.runpod.ai/v2/{endpoint}/run"
