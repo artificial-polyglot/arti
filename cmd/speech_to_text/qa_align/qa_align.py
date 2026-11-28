@@ -113,6 +113,7 @@ elif device == 'cuda':
 else:
     BATCH_CLIPS, BATCH_SECONDS = 8, 60.0
 blank = processor.tokenizer.pad_token_id  # CTC blank index
+delimiter = processor.tokenizer.word_delimiter_token  # '|', a space in the transcript
 
 # Timing: seconds spent per stage, summed over clips and printed every TIMING_EVERY clips and at
 # the end.  "wait" is the time between sending one chapter's results and receiving the next
@@ -202,8 +203,40 @@ def runBatch(prepared, batch):
         outputs.append((log_probs[row:row + 1, :frames].contiguous(), pred_ids[row:row + 1, :frames]))
     return outputs
 
+def transcriptChars(log_probs, pred_ids, frame_duration):
+    # The transcript's chars, each with the frames greedy decoding took it from: a run of frames
+    # with one token is one char, blank frames are dropped, and '|' is a space, as batch_decode
+    # makes the transcript.  start and end are seconds within the clip (end is exclusive, as in
+    # merge_tokens), and score is the char's mean log probability over its frames, as in forced_align.
+    ids = pred_ids[0].tolist()
+    chosen = log_probs[0].gather(1, pred_ids[0].unsqueeze(1)).squeeze(1).tolist()
+    chars = []
+    f = 0
+    while f < len(ids):
+        g = f
+        while g < len(ids) and ids[g] == ids[f]:
+            g += 1
+        if ids[f] != blank:
+            char = id2char[ids[f]]
+            chars.append({
+                'char': ' ' if char == delimiter else char,
+                'start': f * frame_duration,
+                'end': g * frame_duration,
+                'score': sum(chosen[f:g]) / (g - f)
+            })
+        f = g
+    # batch_decode strips the transcript's leading and trailing spaces
+    while chars and chars[0]['char'] == ' ':
+        chars.pop(0)
+    while chars and chars[-1]['char'] == ' ':
+        chars.pop()
+    return chars
+
 def alignClip(sample, reference_text, log_probs, pred_ids):
     transcript = processor.batch_decode(pred_ids)[0] # collapses repeats, drops blank, '|' -> space
+    # Each frame is typically 20ms (model-dependent)
+    frame_duration = (len(sample) / 16000) / log_probs.shape[1] # recent change Claude 8/24/26
+    transcript_chars = transcriptChars(log_probs, pred_ids, frame_duration)
     # Convert reference text to token indices using your adapter vocab
     normalized = normalizeText(reference_text)
     tokens = [vocab[c] for c in normalized if c in vocab]
@@ -222,8 +255,6 @@ def alignClip(sample, reference_text, log_probs, pred_ids):
                 tokens_tensor,
                 blank=blank
             )
-            # Each frame is typically 20ms (model-dependent)
-            frame_duration = (len(sample) / 16000) / log_probs.shape[1] # recent change Claude 8/24/26
             token_boundaries = torchaudio.functional.merge_tokens(
                 frame_alignment[0], scores[0]
             )
@@ -246,6 +277,7 @@ def alignClip(sample, reference_text, log_probs, pred_ids):
             print(f"forced_align failed, skipping verse: {e}", file=sys.stderr)
     return {
         "transcript": transcript,
+        "transcript_chars": transcript_chars,
         "alignment": char_timestamps,
     }
 

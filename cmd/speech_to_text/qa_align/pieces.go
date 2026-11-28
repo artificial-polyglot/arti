@@ -133,15 +133,27 @@ func groupByVerse(clips []db.Audio) [][]db.Audio {
 
 // mergePieceResults joins the results of a verse's pieces into one result for the verse, as if
 // the verse had been transcribed whole: the transcripts are joined in order, and each piece's char
-// times, which are relative to the piece, are made relative to verseBegin.
+// times, which are relative to the piece, are made relative to verseBegin.  The space that joins
+// two transcripts gets a transcript char too, timed from the end of one piece's last char to the
+// start of the next one's first, with score 0 (probability 1), since the model did not produce it.
 func mergePieceResults(verseBegin float64, clips []db.Audio, results []QAAlignResult) QAAlignResult {
 	var merged QAAlignResult
 	var transcripts []string
 	for i, r := range results {
-		if t := strings.TrimSpace(r.Transcript); t != "" {
-			transcripts = append(transcripts, t)
-		}
 		offset := clips[i].BeginTS - verseBegin
+		if t := strings.TrimSpace(r.Transcript); t != "" {
+			if len(transcripts) > 0 && len(merged.TranscriptChars) > 0 && len(r.TranscriptChars) > 0 {
+				last := merged.TranscriptChars[len(merged.TranscriptChars)-1]
+				merged.TranscriptChars = append(merged.TranscriptChars,
+					CharResult{Char: " ", Start: last.End, End: r.TranscriptChars[0].Start + offset})
+			}
+			transcripts = append(transcripts, t)
+			for _, c := range r.TranscriptChars {
+				c.Start += offset
+				c.End += offset
+				merged.TranscriptChars = append(merged.TranscriptChars, c)
+			}
+		}
 		for _, c := range r.Alignment {
 			c.Start += offset
 			c.End += offset

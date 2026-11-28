@@ -13,8 +13,9 @@ import (
 
 // CharResult holds the per-character forced alignment output from Python.
 type QAAlignResult struct {
-	Transcript string       `json:"transcript"`
-	Alignment  []CharResult `json:"alignment"`
+	Transcript      string       `json:"transcript"`
+	TranscriptChars []CharResult `json:"transcript_chars"` // the transcript's chars, with the frames greedy decoding took them from
+	Alignment       []CharResult `json:"alignment"`
 }
 type CharResult struct {
 	Char  string  `json:"char"`
@@ -83,6 +84,30 @@ func processAlignResult(conn db.DBAdapter, request FARequest, alignResult QAAlig
 	status = insertScript(conn, request.ScriptId, normTranscript, scriptBegin, scriptEnd, scriptScore)
 	if status != nil {
 		return status
+	}
+	return insertTranscriptChars(conn, request.ScriptId, request.BeginTS, alignResult.TranscriptChars)
+}
+
+// insertTranscriptChars inserts one transcript_chars_qa_align row per char of the transcript,
+// spaces included, in order.  The chars are the model's tokens before the transcript is made NFC,
+// so they join to scripts_qa_align.transcript once the joined string is made NFC.  Their times are
+// made chapter times, as chars_qa_align's are, and their scores probabilities.
+func insertTranscriptChars(conn db.DBAdapter, scriptId int64, verseBeginTS float64, chars []CharResult) *log.Status {
+	if len(chars) == 0 {
+		return nil
+	}
+	stmt, err := conn.DB.Prepare(`INSERT INTO transcript_chars_qa_align
+		 (script_id, seq, char, begin_ts, end_ts, fa_score)
+		VALUES (?, ?, ?, ?, ?, ?)`)
+	if err != nil {
+		return log.Error(conn.Ctx, 500, err, "insert transcript_chars_qa_align: prepare")
+	}
+	defer stmt.Close()
+	for seq, c := range chars {
+		_, err = stmt.Exec(scriptId, seq, c.Char, c.Start+verseBeginTS, c.End+verseBeginTS, math.Exp(c.Score))
+		if err != nil {
+			return log.Error(conn.Ctx, 500, err, "insert transcript_chars_qa_align: script_id", scriptId, seq)
+		}
 	}
 	return nil
 }
@@ -205,6 +230,15 @@ func createQAAlignTables(conn db.DBAdapter) *log.Status {
 				end_ts REAL NOT NULL,
 				fa_score REAL NOT NULL,
 				PRIMARY KEY (script_id))`)
+	stmts = append(stmts, "DROP TABLE IF EXISTS transcript_chars_qa_align")
+	stmts = append(stmts, `CREATE TABLE transcript_chars_qa_align (
+				script_id INTEGER NOT NULL,
+				seq int NOT NULL,
+				char TEXT NOT NULL,
+				begin_ts REAL NOT NULL,
+				end_ts REAL NOT NULL,
+				fa_score REAL NOT NULL,
+				PRIMARY KEY (script_id, seq))`)
 	stmts = append(stmts, "DELETE FROM chars_qa_align")
 	stmts = append(stmts, "DELETE FROM words_qa_align")
 	stmts = append(stmts, "DELETE FROM scripts_qa_align")

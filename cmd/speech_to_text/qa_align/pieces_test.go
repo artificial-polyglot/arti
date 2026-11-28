@@ -88,6 +88,31 @@ func TestMergePieceResults(t *testing.T) {
 	}
 }
 
+func TestMergeTranscriptChars(t *testing.T) {
+	clips := []db.Audio{{BeginTS: 10}, {BeginTS: 12}, {BeginTS: 13.5}}
+	results := []QAAlignResult{
+		{Transcript: "a b", TranscriptChars: []CharResult{{Char: "a", Start: 0.1, End: 0.2},
+			{Char: " ", Start: 0.2, End: 0.3}, {Char: "b", Start: 0.3, End: 0.4}}},
+		{Transcript: " "}, // a gap where nothing was said
+		{Transcript: "c", TranscriptChars: []CharResult{{Char: "c", Start: 0.5, End: 0.6, Score: -0.1}}},
+	}
+	merged := mergePieceResults(10, clips, results)
+	var text string
+	for _, c := range merged.TranscriptChars {
+		text += c.Char
+	}
+	if text != merged.Transcript || text != "a b c" {
+		t.Fatalf("transcript chars %q should join to the transcript %q", text, merged.Transcript)
+	}
+	join, c := merged.TranscriptChars[3], merged.TranscriptChars[4]
+	if !near(join.Start, 0.4) || !near(join.End, 4.0) || join.Score != 0 {
+		t.Errorf("the joining space should span the gap between the pieces: %+v", join)
+	}
+	if !near(c.Start, 4.0) || !near(c.End, 4.1) || c.Score != -0.1 {
+		t.Errorf("char times should be relative to the verse: %+v", c)
+	}
+}
+
 func TestAlignToWordsAcrossPieces(t *testing.T) {
 	// Two pieces of one verse, merged, then aligned to the verse's words as a whole verse would be.
 	clips := []db.Audio{{BeginTS: 20}, {BeginTS: 21}}
