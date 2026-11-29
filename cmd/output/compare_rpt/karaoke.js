@@ -98,6 +98,52 @@
 		if (active) frame = requestAnimationFrame(tick);
 	}
 
+	// Click to play: a click on a heard char plays its row from that char (Characters) or from the
+	// start of its word (Words); a click on a deleted run plays from the next heard char.  One
+	// listener on the table handles every char, through event bubbling.
+	var LEAD_IN = 0.15; // seconds before the char's time, so its sound is not clipped
+
+	function clickedTime(row, target) {
+		var del = target.closest('del');
+		if (del) {
+			for (var d = 0; d < row.dels.length; d++) {
+				if (row.dels[d].el === del) return row.dels[d].t;
+			}
+			return null;
+		}
+		var span = target.closest('[data-t]');
+		if (!span) return null;
+		for (var u = 0; u < row.units.length; u++) {
+			if (row.units[u].els.indexOf(span) >= 0) return row.units[u].t;
+		}
+		// a space in Words mode belongs to no word: play from the next word
+		var t = parseFloat(span.getAttribute('data-t'));
+		for (var n = 0; n < row.units.length; n++) {
+			if (row.units[n].t >= t) return row.units[n].t;
+		}
+		return t;
+	}
+
+	var table = document.getElementById('diffTable');
+	if (table) {
+		table.addEventListener('click', function (e) {
+			var cell = e.target.closest('.txt');
+			if (!cell || !table.contains(cell)) return;
+			var selection = window.getSelection ? window.getSelection().toString() : '';
+			if (selection.length > 0) return; // copying text, not playing
+			var tr = cell.closest('tr');
+			var button = tr ? tr.querySelector('button[data-audio]') : null;
+			if (!button) return;
+			var endTS = parseFloat(button.getAttribute('data-end'));
+			var row = buildRow(cell, endTS);
+			if (!row) return;
+			var t = clickedTime(row, e.target);
+			if (t === null || isNaN(t)) return;
+			window.playVerseFrom(button, button.getAttribute('data-audio'),
+				parseFloat(button.getAttribute('data-begin')), endTS, t - LEAD_IN);
+		});
+	}
+
 	window.avOnVerseStart = function (button, beginTS, endTS) {
 		var row = button.closest('tr');
 		var cell = row ? row.querySelector('.txt') : null;

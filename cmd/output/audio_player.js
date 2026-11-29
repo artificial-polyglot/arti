@@ -72,4 +72,20 @@
 		stopActive();
 		startVerse(button, audioFile, beginTS, endTS);
 	};
+
+	// playVerseFrom plays the verse of button from fromTS to endTS.  If that verse is already the
+	// active one, it seeks there (and resumes if paused), keeping the same audio and end.
+	window.playVerseFrom = function (button, audioFile, beginTS, endTS, fromTS) {
+		fromTS = Math.min(Math.max(fromTS, beginTS), endTS);
+		if (activeButton === button && activeAudio) {
+			activeAudio.currentTime = fromTS;
+			if (activeAudio.paused) {
+				activeAudio.play().catch(function (err) { console.error('play failed', err); });
+			}
+			button.textContent = 'Pause';
+			return;
+		}
+		stopActive();
+		startVerse(button, audioFile, fromTS, endTS);
+	};
 })();

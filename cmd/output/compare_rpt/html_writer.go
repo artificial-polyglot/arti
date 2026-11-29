@@ -3,6 +3,7 @@ package compare_rpt
 import (
 	"context"
 	_ "embed"
+	"html"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -132,7 +133,8 @@ func (h *HTMLWriter) WriteLine(verse generic.Pair) {
 		params = append(params, "'"+audioFile.SignedURL+"'") // Change to Unsigned for production
 		params = append(params, strconv.FormatFloat(verse.BeginTS, 'f', 4, 64))
 		params = append(params, strconv.FormatFloat(verse.EndTS, 'f', 4, 64))
-		h.writeCell("<button title=\"" + h.minSecFormat(verse.BeginTS) + "\" onclick=\"playVerse(" + strings.Join(params, ",") + ")\">Play</button>")
+		h.writeCell("<button title=\"" + h.minSecFormat(verse.BeginTS) + "\" data-audio=\"" + html.EscapeString(audioFile.SignedURL) +
+			"\" data-begin=\"" + params[2] + "\" data-end=\"" + params[3] + "\" onclick=\"playVerse(" + strings.Join(params, ",") + ")\">Play</button>")
 		h.writeCell(verse.Ref.Description())
 		textHTML := verse.Text.HTML
 		if verse.KaraokeHTML != "" {
@@ -191,6 +193,7 @@ func (h *HTMLWriter) WriteEnd() {
 	#diffTable.show-uroman .uro { display: inline; }
 	#diffTable .k-now { background: #ffd54f !important; box-shadow: 0 0 0 1px #f9a825; }
 	#diffTable del.k-skip { outline: 1px dashed #c62828; }
+	#diffTable .txt [data-t], #diffTable .txt del { cursor: pointer; }
 	</style>
 `
 	_, _ = h.out.WriteString(style)
