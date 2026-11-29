@@ -26,6 +26,10 @@ func CompareReport(conn db.DBAdapter, langISO string, sttFilters request.STTFilt
 	if status != nil {
 		return records, fileMap, filterResults, status
 	}
+	transcriptChars, status := selectTranscriptChars(conn)
+	if status != nil {
+		return records, fileMap, filterResults, status
+	}
 	urExec, status1 := uroman.NewUromanExec(conn.Ctx, langISO, true)
 	if status1 != nil {
 		return records, fileMap, filterResults, status1
@@ -36,6 +40,7 @@ func CompareReport(conn db.DBAdapter, langISO string, sttFilters request.STTFilt
 			pair := vs.ToPair()
 			pair.Text.Diffs = diff.Convert2Diff(diffs)
 			pair.Text.HTML = diff.DiffPrettyHtml(diffs)
+			pair.KaraokeHTML = karaokeFor(diffs, transcriptChars[vs.ScriptId], vs.ASRText, pair.BeginTS, pair.EndTS)
 			asrUroman, status2 := urExec.Transliterate(vs.ASRText)
 			if status2 != nil {
 				return records, fileMap, filterResults, status2

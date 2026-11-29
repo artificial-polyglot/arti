@@ -18,6 +18,9 @@ type Pair struct {
 	Comp      PairText `json:"comp"`
 	Text      PairDiff `json:"text"`
 	Uroman    PairDiff `json:"uroman"`
+	// KaraokeHTML is Text.HTML with each heard char timed for the compare report's karaoke; "" when
+	// the transcript has no char times.  Not in the json, whose readers expect Text.HTML.
+	KaraokeHTML string `json:"-"`
 }
 
 type PairText struct {

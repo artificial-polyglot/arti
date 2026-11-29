@@ -2,6 +2,7 @@ package compare_rpt
 
 import (
 	"context"
+	_ "embed"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -12,6 +13,9 @@ import (
 	"github.com/artificial-polyglot/arti/generic"
 	log "github.com/artificial-polyglot/arti/logger"
 )
+
+//go:embed karaoke.js
+var karaokeScript string
 
 type HTMLWriter struct {
 	ctx         context.Context
@@ -83,6 +87,10 @@ func (h *HTMLWriter) WriteHeading(languageISO string) {
         	<option value="0.75">Slower (0.75×)</option>
         	<option value="0.5">Slowest (0.5×)</option>
     		</select><label for="playSpeed">Speed</label></span>
+		<span><select id="karaokeMode">
+			<option value="char">Characters</option>
+			<option value="word">Words</option>
+			</select><label for="karaokeMode">Highlight</label></span>
 	</div>
 `
 	_, _ = h.out.WriteString(controls)
@@ -126,7 +134,11 @@ func (h *HTMLWriter) WriteLine(verse generic.Pair) {
 		params = append(params, strconv.FormatFloat(verse.EndTS, 'f', 4, 64))
 		h.writeCell("<button title=\"" + h.minSecFormat(verse.BeginTS) + "\" onclick=\"playVerse(" + strings.Join(params, ",") + ")\">Play</button>")
 		h.writeCell(verse.Ref.Description())
-		h.writeCell(`<span class="txt">` + verse.Text.HTML + `</span><span class="uro">` + verse.Uroman.HTML + `</span>`)
+		textHTML := verse.Text.HTML
+		if verse.KaraokeHTML != "" {
+			textHTML = verse.KaraokeHTML
+		}
+		h.writeCell(`<span class="txt">` + textHTML + `</span><span class="uro">` + verse.Uroman.HTML + `</span>`)
 		_, _ = h.out.WriteString("</tr>\n")
 	}
 }
@@ -177,6 +189,8 @@ func (h *HTMLWriter) WriteEnd() {
 	#diffTable .uro { display: none; }
 	#diffTable.show-uroman .txt { display: none; }
 	#diffTable.show-uroman .uro { display: inline; }
+	#diffTable .k-now { background: #ffd54f !important; box-shadow: 0 0 0 1px #f9a825; }
+	#diffTable del.k-skip { outline: 1px dashed #c62828; }
 	</style>
 `
 	_, _ = h.out.WriteString(style)
@@ -221,6 +235,9 @@ $('#playSpeed').on('change', function () {
 	_, _ = h.out.WriteString(speedScript)
 	_, _ = h.out.WriteString("<script>\n")
 	_, _ = h.out.WriteString(audioplayer.Script)
+	_, _ = h.out.WriteString("\n</script>\n")
+	_, _ = h.out.WriteString("<script>\n")
+	_, _ = h.out.WriteString(karaokeScript)
 	_, _ = h.out.WriteString("\n</script>\n")
 	_, _ = h.out.WriteString("</body>\n</html>\n")
 	_ = h.out.Close()
