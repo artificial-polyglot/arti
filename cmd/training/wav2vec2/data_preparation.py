@@ -1,5 +1,6 @@
 import os
 import sys
+import multiprocessing
 import torch
 import torchaudio
 import numpy as np
@@ -88,18 +89,13 @@ def prepareVerseDataset(scriptsDB, samplesDB, audioDir, processor):
         GROUP BY s.book_id, s.chapter_num, s.verse_str, s.audio_file, s.script_begin_ts, s.script_end_ts
         ORDER BY s.script_end_ts - s.script_begin_ts
         """
-    index = -1
-    vocab = processor.tokenizer.get_vocab()
-    unkId = processor.tokenizer.unk_token_id
     numUnk = 0
     missingChars = set()
     data = scriptsDB.select(query,())
-    for (reference, audioFile, beginTS, endTS, text) in data:
-        if endTS == 0.0:
-            continue
-        index += 1
-        (inputValuesBlob, labelsBlob, memoryMB, unkCount, missing) = encodeSample(
-            reference, audioFile, beginTS, endTS, text, audioDir, processor, vocab, unkId)
+    rows = [r for r in data if r[3] != 0.0]
+    for index, (row, encoded) in enumerate(zip(rows, encodeSamples(rows, audioDir, processor))):
+        (reference, audioFile, beginTS, endTS, text) = row
+        (inputValuesBlob, labelsBlob, memoryMB, unkCount, missing) = encoded
         numUnk += unkCount
         missingChars.update(missing)
         insert = 'INSERT INTO samples (idx, input_values, labels, text, reference, memory_mb) VALUES (?,?,?,?,?,?)'
@@ -110,7 +106,7 @@ def prepareVerseDataset(scriptsDB, samplesDB, audioDir, processor):
         chars = ' '.join(f"{ch!r} U+{ord(ch):04X}" for ch in sorted(missingChars))
         print(f"WARNING: {numUnk} [UNK] tokens in training labels. Characters not in vocab: {chars}",
               file=sys.stderr, flush=True)
-    return index + 1
+    return len(rows)
 
 
 def preparePhraseDataset(scriptsDB, samplesDB, audioDir, processor):
@@ -129,17 +125,12 @@ def preparePhraseDataset(scriptsDB, samplesDB, audioDir, processor):
         """
     data = scriptsDB.select(query,())
 
-    index = -1
-    vocab = processor.tokenizer.get_vocab()
-    unkId = processor.tokenizer.unk_token_id
     numUnk = 0
     missingChars = set()
-    for (reference, audioFile, beginTS, endTS, text) in data:
-        if endTS <= beginTS:
-            continue
-        index += 1
-        (inputValuesBlob, labelsBlob, memoryMB, unkCount, missing) = encodeSample(
-            reference, audioFile, beginTS, endTS, text, audioDir, processor, vocab, unkId)
+    rows = [r for r in data if r[3] > r[2]]
+    for index, (row, encoded) in enumerate(zip(rows, encodeSamples(rows, audioDir, processor))):
+        (reference, audioFile, beginTS, endTS, text) = row
+        (inputValuesBlob, labelsBlob, memoryMB, unkCount, missing) = encoded
         numUnk += unkCount
         missingChars.update(missing)
         insert = 'INSERT INTO samples (idx, input_values, labels, text, reference, memory_mb) VALUES (?,?,?,?,?,?)'
@@ -150,7 +141,7 @@ def preparePhraseDataset(scriptsDB, samplesDB, audioDir, processor):
         chars = ' '.join(f"{ch!r} U+{ord(ch):04X}" for ch in sorted(missingChars))
         print(f"WARNING: {numUnk} [UNK] tokens in training labels. Characters not in vocab: {chars}",
               file=sys.stderr, flush=True)
-    return index + 1
+    return len(rows)
 
 
 def prepareWordDataset(scriptsDB, samplesDB, audioDir, processor):
@@ -174,17 +165,14 @@ def prepareWordDataset(scriptsDB, samplesDB, audioDir, processor):
     data = [p for p, r in zip(padded, rows) if not r[8]]   # now drop pruned words
     data.sort(key=lambda row: row[5] - row[4]) # sort by size
 
-    index = -1
-    vocab = processor.tokenizer.get_vocab()
-    unkId = processor.tokenizer.unk_token_id
     numUnk = 0
     missingChars = set()
-    for (scriptId, wordId, reference, audioFile, beginTS, endTS, faScore, text) in data:
-        if endTS <= beginTS:
-            continue
-        index += 1
-        (inputValuesBlob, labelsBlob, memoryMB, unkCount, missing) = encodeSample(
-            reference, audioFile, beginTS, endTS, text, audioDir, processor, vocab, unkId)
+    rows = [r for r in data if r[5] > r[4]]
+    spans = [(reference, audioFile, beginTS, endTS, text)
+             for (scriptId, wordId, reference, audioFile, beginTS, endTS, faScore, text) in rows]
+    for index, (row, encoded) in enumerate(zip(rows, encodeSamples(spans, audioDir, processor))):
+        (scriptId, wordId, reference, audioFile, beginTS, endTS, faScore, text) = row
+        (inputValuesBlob, labelsBlob, memoryMB, unkCount, missing) = encoded
         numUnk += unkCount
         missingChars.update(missing)
 
@@ -198,7 +186,74 @@ def prepareWordDataset(scriptsDB, samplesDB, audioDir, processor):
         chars = ' '.join(f"{ch!r} U+{ord(ch):04X}" for ch in sorted(missingChars))
         print(f"WARNING: {numUnk} [UNK] tokens in training labels. Characters not in vocab: {chars}",
               file=sys.stderr, flush=True)
-    return index + 1
+    return len(rows)
+
+
+# encodeSample runs one sample at a time, and it is nearly all of data preparation's time (SQLite
+# writes are about 3%), so encodeSamples spreads it over the CPUs in a pool of processes.  The
+# results come back in the order of the rows, so the samples table is the same as when encoded
+# one at a time.  The pool forks: trainer.py runs at module level, so a spawned process, which
+# imports the main module again, would start the training over.  Forking is safe because data
+# preparation runs before the model is loaded or the GPU is used; the workers use neither.
+MAX_ENCODE_WORKERS = 32
+ENCODE_CHUNK = 16  # rows sent to a worker at a time
+
+def availableCPUs():
+    """The CPUs this process may use.  os.cpu_count() is the host's count, which in a RunPod or
+    Modal container can be far more than the job's share, so the cgroup's CPU quota comes first."""
+    try:
+        with open('/sys/fs/cgroup/cpu.max') as f:  # cgroup v2: "<quota> <period>", or "max <period>"
+            quota, period = f.read().split()
+        if quota != 'max':
+            return max(1, int(quota) // int(period))
+    except (OSError, ValueError):
+        pass
+    try:
+        with open('/sys/fs/cgroup/cpu/cpu.cfs_quota_us') as f:  # cgroup v1; -1 means no quota
+            quota = int(f.read())
+        with open('/sys/fs/cgroup/cpu/cpu.cfs_period_us') as f:
+            period = int(f.read())
+        if quota > 0:
+            return max(1, quota // period)
+    except (OSError, ValueError):
+        pass
+    if hasattr(os, 'sched_getaffinity'):
+        return len(os.sched_getaffinity(0))
+    return os.cpu_count() or 1
+
+_encodeArgs = None
+
+def _initEncoder(audioDir, processor):
+    global _encodeArgs
+    torch.set_num_threads(1)  # one process per CPU; more threads each would only compete
+    _encodeArgs = (audioDir, processor, processor.tokenizer.get_vocab(), processor.tokenizer.unk_token_id)
+
+def _encodeRow(row):
+    (reference, audioFile, beginTS, endTS, text) = row
+    try:
+        return encodeSample(reference, audioFile, beginTS, endTS, text, *_encodeArgs)
+    except SystemExit:
+        # encodeSample has printed why.  A worker that exits would leave the pool waiting for its
+        # result forever, so the failure is passed back to the main process as an exception.
+        raise RuntimeError(f"encodeSample failed for {reference} {audioFile}")
+
+def encodeSamples(rows, audioDir, processor):
+    """Yields encodeSample's result for each (reference, audioFile, beginTS, endTS, text) in rows,
+    in order."""
+    workers = min(availableCPUs(), MAX_ENCODE_WORKERS, max(1, len(rows) // ENCODE_CHUNK))
+    print("encoding", len(rows), "samples with", workers, "processes", flush=True)
+    if workers <= 1:
+        vocab = processor.tokenizer.get_vocab()
+        unkId = processor.tokenizer.unk_token_id
+        for (reference, audioFile, beginTS, endTS, text) in rows:
+            yield encodeSample(reference, audioFile, beginTS, endTS, text, audioDir, processor, vocab, unkId)
+        return
+    with multiprocessing.get_context('fork').Pool(workers, _initEncoder, (audioDir, processor)) as pool:
+        try:
+            yield from pool.imap(_encodeRow, rows, ENCODE_CHUNK)
+        except RuntimeError as err:
+            print(err, file=sys.stderr, flush=True)
+            sys.exit(1)
 
 
 def encodeSample(reference, audioFile, beginTS, endTS, text, audioDir, processor, vocab, unkId):
