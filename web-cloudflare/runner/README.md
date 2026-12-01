@@ -64,7 +64,7 @@ RunPod or Modal.
 
 ## Releasing a new arti image
 
-`Docker/runpod_arti/build_image.sh`, then `Docker/runpod_arti/runpod_set_image.sh <tag>` for
+`Docker/build_image.sh`, then `cmd/dispatch/runpod/runpod_set_image.sh <tag>` for
 RunPod and `cmd/dispatch/modal/modal_deploy.sh <tag>` for Modal.
 
 ## Local dev

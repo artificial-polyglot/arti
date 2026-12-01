@@ -8,7 +8,7 @@
 # RunPod image (Dockerfile): installed with the CUDA 12.8 index as an extra index, so torch,
 #   torchaudio and torchcodec come as their +cu128 builds.
 # Mac:
-#   ~/miniforge3/envs/mms_adapter/bin/pip install -r Docker/runpod_arti/requirements.txt
+#   ~/miniforge3/envs/mms_adapter/bin/pip install -r Docker/requirements.txt
 #   (The Mac's builds come from PyPI and use MPS.  ffmpeg, pysoundfile and sox come from conda.)
 
 numpy==2.4.6

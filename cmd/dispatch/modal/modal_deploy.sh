@@ -1,6 +1,6 @@
 #!/bin/bash
 # Deploy the arti Modal app, so the runner web page (web-cloudflare/runner) runs this image tag.
-# The counterpart of Docker/runpod_arti/runpod_set_image.sh; run it after build_image.sh.
+# The counterpart of cmd/dispatch/runpod/runpod_set_image.sh; run it after Docker/build_image.sh.
 # run_modal.sh needs no deploy: it is given the image each time it runs.
 #
 #   cmd/dispatch/modal/modal_deploy.sh v0.1.152

@@ -1,8 +1,8 @@
 #!/bin/bash
-# Point the RunPod serverless endpoint at an image tag that build_image.sh has already pushed.
+# Point the RunPod serverless endpoint at an image tag that Docker/build_image.sh has already pushed.
 # Modal needs no such step: run_modal.sh is given the tag at run time.
 #
-#   Docker/runpod_arti/runpod_set_image.sh v0.1.151
+#   cmd/dispatch/runpod/runpod_set_image.sh v0.1.151
 #
 # It uses RunPod's management API (api.runpod.io/v2), so RUNPOD_API_KEY needs serverless read/write
 # there as well as access to api.runpod.ai, where run_request.py runs the jobs.  Only the endpoint is
@@ -17,7 +17,7 @@ fi
 version="$1"
 endpoint="${RUNPOD_ENDPOINT:-gb0sb7j7fauouy}"
 image="garyngriswold/runpod_arti:${version}"
-repo="$(cd "$(dirname "$0")/../.." && pwd)"
+repo="$(cd "$(dirname "$0")/../../.." && pwd)"
 
 if ! docker manifest inspect "$image" >/dev/null 2>&1; then
     echo "not on Docker Hub: $image" >&2

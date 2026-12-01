@@ -22,7 +22,7 @@
 //   MODAL_SECRET    the same token's secret (Modal-Secret header)
 
 // The two places a run can go.  RunPod's endpoint image is set with
-// Docker/runpod_arti/runpod_set_image.sh; Modal's with cmd/dispatch/modal/modal_deploy.sh, whose
+// cmd/dispatch/runpod/runpod_set_image.sh; Modal's with cmd/dispatch/modal/modal_deploy.sh, whose
 // first deploy prints the submit URL to put here.
 const RUNPOD_ENDPOINT = "gb0sb7j7fauouy";
 const MODAL_SUBMIT_URL = "https://WORKSPACE--arti-submit.modal.run";

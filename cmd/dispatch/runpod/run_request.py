@@ -6,7 +6,7 @@ import subprocess
 import requests
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parents[2]
+REPO = Path(__file__).resolve().parents[3]
 
 
 def secret(name):
@@ -28,7 +28,7 @@ def notify(message):
 
 def main():
     if len(sys.argv) < 3:
-        print("usage: build_request.py <app-name> <path-to-request.yaml>", file=sys.stderr)
+        print("usage: run_request.py <app-name> <path-to-request.yaml>", file=sys.stderr)
         sys.exit(1)
     app_name = sys.argv[1]
     yaml_path = sys.argv[2]

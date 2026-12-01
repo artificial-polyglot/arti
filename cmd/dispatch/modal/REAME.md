@@ -2,7 +2,7 @@
 
 # Comand to build Docker
 
-Docker/runpod_arti/build_image.sh v0.1.147
+Docker/build_image.sh v0.1.147
 
 # Command to run_modal.sh
 

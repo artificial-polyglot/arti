@@ -1,4 +1,4 @@
-# Files left out of the Docker build context, so `COPY . .` in Docker/runpod_arti/Dockerfile
+# Files left out of the Docker build context, so `COPY . .` in Docker/Dockerfile
 # does not put them in the image.  Docker reads this file, not .gitignore.
 
 # Secrets: these must never be in a pushed image.  RunPod gets them as endpoint environment
