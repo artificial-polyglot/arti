@@ -5,8 +5,6 @@
 #
 #   Docker/build_image.sh v0.1.143
 set -euo pipefail
-set -x
-ntfy_token=$(go run ./utility/secret/arti_secret NTFY_API_TOKEN)
 
 if [ $# -ne 1 ]; then
     echo "usage: $0 version (e.g. v0.1.143)" >&2
@@ -14,6 +12,17 @@ if [ $# -ne 1 ]; then
 fi
 version="$1"
 cd "$(dirname "$0")/.."
+
+# The token is read before tracing starts, and notify turns tracing off, so it is never printed.
+ntfy_token=$(go run ./utility/secret/arti_secret NTFY_API_TOKEN)
+notify() {
+    { set +x; } 2>/dev/null
+    echo "notify: $1"
+    curl -sS -d "$1" https://ntfy.sh/arti2 -H "Authorization: Bearer ${ntfy_token}" >/dev/null || true
+    set -x
+}
+set -x
+
 docker builder prune
 docker build --platform linux/amd64 -f Docker/Dockerfile -t arti2 .
 
@@ -26,8 +35,7 @@ found=$(docker run --rm --platform linux/amd64 --entrypoint find arti2 / \
 if [ -n "$found" ]; then
     echo "not pushing: the image holds secret files:" >&2
     echo "$found" >&2
-    curl -d "Build ${version} failed" https://ntfy.sh/arti2 \
-        -H "Authorization: Bearer ${ntfy_token}"
+    notify "Build ${version} failed"
     exit 1
 fi
 echo "no secret files in the image"
@@ -37,5 +45,4 @@ docker login
 docker tag arti2 garyngriswold/arti2:${version}
 docker push garyngriswold/arti2:${version}
 
-curl -d "Build ${version} finished" https://ntfy.sh/arti2 \
-    -H "Authorization: Bearer ${ntfy_token}"
+notify "Build ${version} finished"
