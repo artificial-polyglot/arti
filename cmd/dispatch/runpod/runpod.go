@@ -31,7 +31,7 @@ import (
 
 // DefaultEndpoint is the RunPod serverless endpoint used unless RUNPOD_ENDPOINT
 // overrides it. The endpoint's deployment decides which image is pulled.
-const DefaultEndpoint = "fzfyyzux8a5dhi"
+const DefaultEndpoint = "gb0sb7j7fauouy"
 
 // Client submits jobs to a RunPod endpoint.
 type Client struct {
@@ -49,9 +49,9 @@ type Client struct {
 func New() (*Client, error) {
 	apiKey := secret.Get(secret.RunPodAPIKey)
 	if apiKey == "" {
-		return nil, errors.New("RUNNING_PHESANT (RunPod API key) is not set")
+		return nil, errors.New("RUNPOD_API_KEY is not set")
 	}
-	endpoint := os.Getenv("RUNPOD_ENDPOINT")
+	endpoint := os.Getenv("RUNPOD_API_KEY")
 	if endpoint == "" {
 		endpoint = DefaultEndpoint
 	}

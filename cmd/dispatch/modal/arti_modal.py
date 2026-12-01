@@ -75,4 +75,8 @@ def main(yaml: str, app_name: str = "/app/runpod_arti"):
         raise SystemExit("ARTI_IMAGE is not set, e.g. ARTI_IMAGE=garyngriswold/runpod_arti:v0.1.143")
     request_yaml = Path(yaml).expanduser().read_text()
     print(f"running {Path(yaml).name} on Modal: {IMAGE}, {GPU}, {CPU:g} cores, memory {MEMORY} MiB")
-    print(run.remote(request_yaml, app_name))
+    # spawn, not remote: a remote call is cancelled if this local process stops or loses its
+    # connection (the Mac sleeping, a network change), which cancelled two N2MGUPNG runs.  A spawned
+    # call in a detached app runs to the end on its own; get() only waits for its output.
+    call = run.spawn(request_yaml, app_name)
+    print(call.get())
