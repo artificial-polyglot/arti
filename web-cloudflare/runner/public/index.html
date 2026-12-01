@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Arti Runner</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #ffffff; --text: #1d2330; --muted: #5d6675; --line: #d9dde4;
+    --accent: #2457c5; --accent-text: #ffffff; --err-bg: #fdecec; --err-line: #e3a0a0; --err-text: #8a1c1c;
+    --ok-bg: #e9f6ec; --ok-line: #9fd0aa; --ok-text: #1d5c2c; --ro-bg: #f0f2f5;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #15181e; --card: #1e222a; --text: #e4e7ec; --muted: #9aa3b2; --line: #343a46;
+      --accent: #6d97f0; --accent-text: #0d1117; --err-bg: #3a1d1f; --err-line: #7a3a3e; --err-text: #f3b4b4;
+      --ok-bg: #1b3122; --ok-line: #3c6e49; --ok-text: #a8dfb4; --ro-bg: #262b34;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+    font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 860px; margin: 0 auto; padding: 20px 16px 48px; }
+  header { display: flex; align-items: center; gap: 14px; margin-bottom: 18px; }
+  header img { width: 52px; height: 52px; border-radius: 10px; object-fit: cover; }
+  header h1 { font-size: 22px; margin: 0; }
+  header .who { margin-left: auto; color: var(--muted); font-size: 13px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px; margin-bottom: 16px; }
+  .card h2 { font-size: 15px; margin: 0 0 12px; }
+  #messages:empty { display: none; }
+  .msg { border-radius: 8px; padding: 10px 12px; margin-bottom: 12px; border: 1px solid; }
+  .msg.err { background: var(--err-bg); border-color: var(--err-line); color: var(--err-text); }
+  .msg.ok { background: var(--ok-bg); border-color: var(--ok-line); color: var(--ok-text); }
+  .msg.info { background: var(--card); border-color: var(--line); }
+  .msg ul { margin: 6px 0 0; padding-left: 20px; }
+  #dropzone { border: 2px dashed var(--line); border-radius: 10px; padding: 26px 16px; text-align: center; color: var(--muted); cursor: pointer; }
+  #dropzone.over { border-color: var(--accent); color: var(--text); }
+  #dropzone strong { color: var(--text); }
+  #folderSummary { margin-top: 10px; font-size: 13px; color: var(--muted); }
+  .existing { margin-top: 12px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .existing label { font-weight: 600; font-size: 13px; }
+  .existing select { flex: 1; min-width: 220px; }
+  .grid { display: grid; grid-template-columns: 150px 1fr; gap: 10px 14px; align-items: center; }
+  .grid label { font-weight: 600; font-size: 13px; }
+  input[type=text], select { width: 100%; padding: 7px 9px; border: 1px solid var(--line); border-radius: 6px;
+    background: var(--card); color: var(--text); font: inherit; }
+  input[readonly] { background: var(--ro-bg); color: var(--muted); }
+  .hint { grid-column: 2; font-size: 12px; color: var(--muted); margin-top: -6px; }
+  .check { display: flex; align-items: center; gap: 10px; }
+  .check .hint { margin: 0; }
+  #redoTraining { width: 22px; height: 22px; margin: 0; accent-color: var(--accent); cursor: pointer; }
+  #redoTraining:disabled { cursor: default; }
+  .actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  button { font: inherit; padding: 8px 16px; border-radius: 6px; border: 1px solid var(--line); background: var(--card); color: var(--text); cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); font-weight: 600; }
+  button:disabled { opacity: .5; cursor: default; }
+  #progress { font-size: 13px; color: var(--muted); }
+  details summary { cursor: pointer; font-size: 13px; color: var(--muted); }
+  pre { background: var(--ro-bg); padding: 10px; border-radius: 6px; overflow-x: auto; font-size: 12px; }
+  @media (max-width: 560px) {
+    .grid { grid-template-columns: 1fr; gap: 4px; }
+    .grid label { margin-top: 8px; }
+    .hint { grid-column: 1; margin-top: 0; }
+    header .who { display: none; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <img src="/arti.jpg" alt="">
+    <h1>Arti Runner</h1>
+    <span class="who" id="who"></span>
+  </header>
+
+  <div id="messages"></div>
+
+  <section class="card">
+    <h2>1. Audio and text</h2>
+    <div id="dropzone" tabindex="0">
+      <strong>Drop the dataset's folder here</strong><br>
+      or click to choose it. The folder is uploaded to arti-input with the same structure.
+    </div>
+    <input type="file" id="folderInput" webkitdirectory multiple hidden>
+    <div class="existing">
+      <label for="existing">Or run a dataset already in arti-input</label>
+      <select id="existing"><option value="">Loading…</option></select>
+    </div>
+    <div id="folderSummary"></div>
+  </section>
+
+  <section class="card">
+    <h2>2. Request</h2>
+    <div class="grid">
+      <label for="datasetName">Dataset</label>
+      <input type="text" id="datasetName" readonly>
+      <label for="username">Username</label>
+      <input type="text" id="username" readonly>
+      <label for="languageIso">Language ISO</label>
+      <input type="text" id="languageIso" maxlength="3" autocomplete="off" spellcheck="false">
+      <div class="hint">From the Ident. For OBT, enter the closely related language whose model is trained.</div>
+      <label for="audioData">Audio data</label>
+      <input type="text" id="audioData" readonly>
+      <label for="textData">Text data</label>
+      <input type="text" id="textData" readonly>
+      <label for="notifyOk">Notify OK</label>
+      <input type="text" id="notifyOk" autocomplete="off">
+      <label for="notifyErr">Notify error</label>
+      <input type="text" id="notifyErr" autocomplete="off">
+      <div class="hint">Emails or ntfy/topic, separated by commas.</div>
+      <label for="redoTraining">Redo training</label>
+      <span class="check"><input type="checkbox" id="redoTraining"> <span class="hint">Check to ensure training when model already exists</span></span>
+      <label for="template">Template</label>
+      <select id="template"></select>
+      <label for="platform">Platform</label>
+      <select id="platform">
+        <option value="runpod">RunPod</option>
+        <option value="modal">Modal</option>
+      </select>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="actions">
+      <button id="checkButton">Check</button>
+      <button id="runButton" class="primary">Upload and run</button>
+      <span id="progress"></span>
+    </div>
+    <details id="yamlDetails" style="margin-top:12px">
+      <summary>Request YAML</summary>
+      <pre id="yamlPreview"></pre>
+    </details>
+  </section>
+</main>
+<script src="/js-yaml.min.js"></script>
+<script src="/wasm_exec.js"></script>
+<script src="/runner_client.js"></script>
+</body>
+</html>

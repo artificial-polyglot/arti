@@ -1,6 +1,7 @@
 #!/bin/bash
 # Build the arti image, check it holds no secret files, and push it to Docker Hub.
-# Used for both Modal and RunPod.  For RunPod, then run runpod_set_image.sh with the same version.
+# Used for both Modal and RunPod.  Then, with the same version, run runpod_set_image.sh for RunPod and
+# cmd/dispatch/modal/modal_deploy.sh for the runner web page's Modal runs.
 #
 #   Docker/runpod_arti/build_image.sh v0.1.143
 set -euo pipefail

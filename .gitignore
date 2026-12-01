@@ -22,3 +22,6 @@ build-ami/secrets*.*
 match/research/fa_error/data/
 xxxtobedeleted/zero_shot_v1/data/
 xxxtobedeleted/zero_shot_v1/kenlm/
+
+# the runner web page is source, unlike the generated reports
+!web-cloudflare/runner/public/index.html

@@ -1,0 +1,635 @@
+// runner_client.js - the arti run form.
+//
+// 1. The user drops a dataset folder.  Its folder names give the Ident (dataset_name, and the
+//    language ISO, which stays editable for OBT); the folders holding the audio and the text give
+//    audio_data and text_data.
+// 2. The chosen template (arti-models/templates/*.yaml) is parsed, the identifying fields are set
+//    on it, and Redo training overrides the template's redo_training when ticked.
+// 3. A JSON copy of that request, the audio filenames and the text files' content go to
+//    validate.wasm, the same Go validation arti runs.  Errors are listed at the top of the page.
+// 4. Only a request with no errors is uploaded (after asking before replacing a folder that is
+//    already in arti-input) and then submitted to RunPod or Modal.  A template with no processing
+//    steps only uploads.  A dataset chosen from arti-input instead of dropped is not uploaded: its
+//    file list comes from the Worker, and its text files are fetched for validation.
+// The notify fields, template and platform are kept in localStorage for the next run.
+(function () {
+	'use strict';
+
+	var IDENT = /(?:^|[^A-Za-z0-9])([NOPS][0-9][A-Z0-9]{6})(?=$|[^A-Za-z0-9])/g;
+	var AUDIO_EXTS = ['.mp3', '.wav'];
+	var TEXT_EXTS = ['.usx', '.sfm', '.usfm'];
+	var UPLOAD_CONCURRENCY = 4;
+	var UPLOAD_TRIES = 3;
+	var DEFAULT_NTFY = 'ntfy/arti2';
+	var STORE = 'artiRunner.v1';
+	// Request fields that identify the data; a template with nothing else has no processing steps.
+	var IDENTIFYING = ['is_new', 'dataset_name', 'username', 'bible_id', 'language_iso', 'alt_language',
+		'priority', 'notify_ok', 'notify_err', 'testament', 'audio_data', 'text_data', 'database'];
+
+	var me = { email: '', username: '' };
+	var folder = null; // {root, files: [{path, file}], ident, audio, text, problems: []}
+	var templateText = '';
+	var templateName = '';
+	var textCache = new Map(); // path -> Uint8Array
+	var busy = false;
+
+	var $ = function (id) { return document.getElementById(id); };
+
+	// ---- messages at the top of the page ----
+
+	function clearMessages() { $('messages').textContent = ''; }
+
+	function showMessage(kind, title, items) {
+		var box = document.createElement('div');
+		box.className = 'msg ' + kind;
+		var head = document.createElement('div');
+		head.textContent = title;
+		box.appendChild(head);
+		if (items && items.length) {
+			var ul = document.createElement('ul');
+			items.forEach(function (text) {
+				var li = document.createElement('li');
+				li.textContent = text;
+				ul.appendChild(li);
+			});
+			box.appendChild(ul);
+		}
+		$('messages').appendChild(box);
+		box.scrollIntoView({ block: 'nearest' });
+	}
+
+	function setProgress(text) { $('progress').textContent = text || ''; }
+
+	// ---- localStorage, which may be unavailable ----
+
+	function loadStore() {
+		try { return JSON.parse(localStorage.getItem(STORE) || '{}') || {}; } catch (e) { return {}; }
+	}
+
+	function saveStore() {
+		try {
+			localStorage.setItem(STORE, JSON.stringify({
+				notifyOk: $('notifyOk').value, notifyErr: $('notifyErr').value,
+				template: $('template').value, platform: $('platform').value,
+			}));
+		} catch (e) { /* the next visit starts with the defaults */ }
+	}
+
+	// ---- the server ----
+
+	function api(path, options) {
+		return fetch(path, options).then(function (resp) {
+			var isJSON = (resp.headers.get('content-type') || '').indexOf('application/json') >= 0;
+			return (isJSON ? resp.json() : resp.text()).then(function (body) {
+				if (!resp.ok) {
+					var message = body && body.error ? body.error : (typeof body === 'string' ? body : resp.statusText);
+					throw new Error(message || ('HTTP ' + resp.status));
+				}
+				return body;
+			});
+		});
+	}
+
+	// ---- the validator ----
+
+	var wasmReady = (function () {
+		var go = new Go();
+		var load = WebAssembly.instantiateStreaming
+			? WebAssembly.instantiateStreaming(fetch('/validate.wasm'), go.importObject)
+			: fetch('/validate.wasm').then(function (r) { return r.arrayBuffer(); })
+				.then(function (b) { return WebAssembly.instantiate(b, go.importObject); });
+		return load.then(function (result) {
+			go.run(result.instance); // runs until the page closes; ValidateAll is now defined
+		});
+	})();
+
+	// ---- reading the dropped folder ----
+
+	function readAllEntries(reader) {
+		return new Promise(function (resolve, reject) {
+			var all = [];
+			(function batch() {
+				reader.readEntries(function (entries) {
+					if (entries.length === 0) { resolve(all); return; }
+					all = all.concat(entries);
+					batch();
+				}, reject);
+			})();
+		});
+	}
+
+	function walkEntry(entry, out) {
+		if (entry.name.charAt(0) === '.') return Promise.resolve(); // .DS_Store and the like
+		if (entry.isFile) {
+			return new Promise(function (resolve, reject) {
+				entry.file(function (file) {
+					out.push({ path: entry.fullPath.replace(/^\//, ''), file: file });
+					resolve();
+				}, reject);
+			});
+		}
+		return readAllEntries(entry.createReader()).then(function (entries) {
+			return entries.reduce(function (p, child) {
+				return p.then(function () { return walkEntry(child, out); });
+			}, Promise.resolve());
+		});
+	}
+
+	function filesFromDrop(dataTransfer) {
+		var entries = [];
+		for (var i = 0; i < dataTransfer.items.length; i++) {
+			var entry = dataTransfer.items[i].webkitGetAsEntry && dataTransfer.items[i].webkitGetAsEntry();
+			if (entry) entries.push(entry);
+		}
+		if (entries.length !== 1 || !entries[0].isDirectory) {
+			return Promise.reject(new Error('Drop one folder: the root folder of the dataset.'));
+		}
+		var out = [];
+		return walkEntry(entries[0], out).then(function () { return out; });
+	}
+
+	function filesFromInput(fileList) {
+		var out = [];
+		for (var i = 0; i < fileList.length; i++) {
+			var f = fileList[i];
+			var path = f.webkitRelativePath || f.name;
+			if (path.split('/').some(function (part) { return part.charAt(0) === '.'; })) continue;
+			out.push({ path: path, file: f });
+		}
+		return out;
+	}
+
+	function ext(path) {
+		var name = path.slice(path.lastIndexOf('/') + 1);
+		var dot = name.lastIndexOf('.');
+		return dot > 0 ? name.slice(dot) : '';
+	}
+
+	function dirOf(path) { return path.slice(0, path.lastIndexOf('/')); }
+
+	// group finds the folder and glob for one kind of file; arti reads one folder per kind.
+	function group(files, kind, problems) {
+		if (files.length === 0) return null;
+		var dirs = new Set(files.map(function (f) { return dirOf(f.path); }));
+		if (dirs.size > 1) {
+			problems.push('The ' + kind + ' files are in ' + dirs.size + ' folders (' + Array.from(dirs).join(', ') +
+				'); arti reads them from one folder.');
+			return null;
+		}
+		var exts = new Set(files.map(function (f) { return ext(f.path); }));
+		if (exts.size > 1) {
+			problems.push('The ' + kind + ' files have different extensions (' + Array.from(exts).join(', ') +
+				'); one pattern such as *.mp3 must match them all.');
+			return null;
+		}
+		var dir = Array.from(dirs)[0];
+		return { dir: dir, files: files, glob: 's3://arti-input/' + dir + '/*' + Array.from(exts)[0] };
+	}
+
+	function describeFolder(files) {
+		var problems = [];
+		var root = files.length ? files[0].path.split('/')[0] : '';
+		if (files.some(function (f) { return f.path.split('/')[0] !== root || f.path.indexOf('/') < 0; })) {
+			problems.push('The files must all be inside one dropped folder.');
+		}
+
+		var idents = new Set();
+		files.forEach(function (f) {
+			dirOf(f.path).split('/').forEach(function (name) {
+				var m;
+				IDENT.lastIndex = 0;
+				while ((m = IDENT.exec(name)) !== null) idents.add(m[1]);
+			});
+		});
+		var ident = '';
+		if (idents.size === 0) problems.push('No folder name contains an Ident such as N2ABCDEF.');
+		else if (idents.size > 1) problems.push('The folder names contain more than one Ident: ' + Array.from(idents).join(', ') + '.');
+		else ident = Array.from(idents)[0];
+
+		function byExt(list) {
+			return files.filter(function (f) { return list.indexOf(ext(f.path).toLowerCase()) >= 0; });
+		}
+		// The same choices precheck.ValidateFilesWASM makes: the more numerous kind, SFM on a tie.
+		var mp3 = byExt(['.mp3']), wav = byExt(['.wav']);
+		var usx = byExt(['.usx']), sfm = byExt(['.sfm', '.usfm']);
+		var audio = group(wav.length > mp3.length ? wav : mp3, 'audio', problems);
+		var text = group(usx.length > sfm.length ? usx : sfm, 'text', problems);
+		var other = files.length - byExt(AUDIO_EXTS).length - byExt(TEXT_EXTS).length;
+		return { root: root, files: files, ident: ident, audio: audio, text: text, other: other, problems: problems };
+	}
+
+	// setFolder takes a dropped folder's files (source 'upload') or the objects of a folder already in
+	// arti-input (source 'existing', whose entries have no File: text is fetched from the Worker).
+	function setFolder(files, source) {
+		clearMessages();
+		textCache = new Map();
+		if (source === 'upload') $('existing').value = '';
+		if (files.length === 0) {
+			folder = null;
+			showMessage('err', 'The folder has no files.');
+		} else {
+			folder = describeFolder(files);
+			folder.source = source;
+			if (folder.problems.length) showMessage('err', 'The folder cannot be used as it is:', folder.problems);
+		}
+		refreshFields();
+	}
+
+	function chooseExisting(name) {
+		if (busy) return;
+		if (!name) { folder = null; clearMessages(); refreshFields(); return; }
+		$('folderSummary').textContent = 'Reading arti-input/' + name + '/…';
+		api('/api/dataset?folder=' + encodeURIComponent(name)).then(function (objects) {
+			if ($('existing').value !== name) return; // another choice was made meanwhile
+			var files = objects.filter(function (o) {
+				return !o.key.split('/').some(function (part) { return part.charAt(0) === '.'; });
+			}).map(function (o) { return { path: o.key, size: o.size, file: null }; });
+			setFolder(files, 'existing');
+		}).catch(function (err) {
+			clearMessages();
+			showMessage('err', 'Cannot read arti-input/' + name + '/: ' + err.message);
+			$('folderSummary').textContent = '';
+		});
+	}
+
+	function refreshFields() {
+		var f = folder;
+		$('datasetName').value = f ? f.ident : '';
+		$('languageIso').value = f && f.ident ? f.ident.slice(2, 5).toLowerCase() : '';
+		$('audioData').value = f && f.audio ? f.audio.glob : '';
+		$('textData').value = f && f.text ? f.text.glob : '';
+		if (!f) {
+			$('folderSummary').textContent = '';
+		} else {
+			var parts = [f.root + ': ' + f.files.length + ' files'];
+			if (f.audio) parts.push(f.audio.files.length + ' audio');
+			if (f.text) parts.push(f.text.files.length + ' text');
+			if (f.other) parts.push(f.other + ' other');
+			$('folderSummary').textContent = parts.join(', ') +
+				(f.source === 'existing' ? '. Already in arti-input; nothing is uploaded.' : '. All of them are uploaded.');
+		}
+		updateRunButton();
+		updatePreview();
+	}
+
+	// updateRunButton names what the button will do.  A dataset already in arti-input with a
+	// template that has no processing steps has nothing to do.
+	function updateRunButton() {
+		var obj = null;
+		try { obj = parseTemplate(); } catch (e) { /* reported by Check */ }
+		var steps = !obj || hasSteps(obj);
+		var existing = folder && folder.source === 'existing';
+		var button = $('runButton');
+		button.textContent = existing ? (steps ? 'Run' : 'Nothing to run') : (steps ? 'Upload and run' : 'Upload');
+		if (!busy) button.disabled = Boolean(existing && !steps);
+	}
+
+	// ---- the template and the request ----
+
+	function parseTemplate() {
+		var obj = jsyaml.load(templateText || '');
+		if (obj === null || obj === undefined) obj = {};
+		if (typeof obj !== 'object' || Array.isArray(obj)) throw new Error('Template ' + templateName + ' is not a YAML mapping.');
+		return obj;
+	}
+
+	function hasSteps(obj) {
+		return Object.keys(obj).some(function (k) { return IDENTIFYING.indexOf(k) < 0; });
+	}
+
+	function trainingSection(obj) {
+		if (obj.training2 && typeof obj.training2 === 'object') return 'training2';
+		if (obj.training && typeof obj.training === 'object') return 'training';
+		return '';
+	}
+
+	function updateTemplateState() {
+		var obj = null;
+		try { obj = parseTemplate(); } catch (e) { /* reported by Check */ }
+		var section = obj ? trainingSection(obj) : '';
+		var trains = section !== '' && !obj[section].no_training;
+		var box = $('redoTraining');
+		box.disabled = !trains;
+		if (!trains) box.checked = false;
+		updateRunButton();
+		updatePreview();
+	}
+
+	function listField(value) {
+		return value.split(',').map(function (s) { return s.trim(); }).filter(function (s) { return s !== ''; });
+	}
+
+	// buildRequest returns {request, yaml, errors, steps}.  Errors here are the page's own
+	// (missing folder, missing files); the validator adds arti's.
+	function buildRequest() {
+		var errors = [];
+		var tmpl = {};
+		try { tmpl = parseTemplate(); } catch (e) { errors.push(e.message); }
+		if (!templateName) errors.push('Choose a template.');
+		if (!folder) errors.push('Drop the dataset folder first.');
+		else errors = errors.concat(folder.problems);
+
+		var iso = $('languageIso').value.trim().toLowerCase();
+		if (!/^[a-z]{3}$/.test(iso)) errors.push('Language ISO must be 3 letters.');
+		var notifyOk = listField($('notifyOk').value);
+		var notifyErr = listField($('notifyErr').value);
+		if (notifyOk.length === 0) errors.push('Notify OK is empty.');
+		if (notifyErr.length === 0) errors.push('Notify error is empty.');
+
+		var noAudio = Boolean(tmpl.audio_data && tmpl.audio_data.no_audio);
+		var noText = Boolean(tmpl.text_data && tmpl.text_data.no_text);
+		if (folder && !noAudio && !folder.audio && !folder.problems.length) errors.push('The folder has no audio files (.mp3 or .wav).');
+		if (folder && !noText && !folder.text && !folder.problems.length) errors.push('The folder has no text files (.usx or .SFM), and the template does not set text_data no_text.');
+
+		// identifying fields first, then the rest of the template in its own order
+		var req = {};
+		req.is_new = 'is_new' in tmpl ? tmpl.is_new : true; // an uploaded folder is a new dataset
+		req.dataset_name = folder ? folder.ident : '';
+		req.username = me.username;
+		req.language_iso = iso;
+		req.notify_ok = notifyOk;
+		req.notify_err = notifyErr;
+		req.audio_data = noAudio ? tmpl.audio_data : { aws_s3: folder && folder.audio ? folder.audio.glob : '' };
+		req.text_data = noText ? tmpl.text_data : { aws_s3: folder && folder.text ? folder.text.glob : '' };
+		Object.keys(tmpl).forEach(function (k) { if (!(k in req)) req[k] = tmpl[k]; });
+
+		var section = trainingSection(req);
+		if ($('redoTraining').checked && section) {
+			req[section] = Object.assign({}, req[section], { redo_training: true });
+		}
+
+		var yaml = '# ' + templateName + ' request for ' + (req.dataset_name || '?') + ', from run.arti2.workers.dev\n' +
+			jsyaml.dump(req, { lineWidth: -1, noRefs: true });
+		return { request: req, yaml: yaml, errors: errors, steps: hasSteps(tmpl) };
+	}
+
+	function updatePreview() {
+		try { $('yamlPreview').textContent = buildRequest().yaml; } catch (e) { $('yamlPreview').textContent = e.message; }
+	}
+
+	function readText(entry) {
+		if (textCache.has(entry.path)) return Promise.resolve(textCache.get(entry.path));
+		var read = entry.file
+			? entry.file.arrayBuffer()
+			: fetch('/api/input?key=' + encodeURIComponent(entry.path)).then(function (resp) {
+				if (!resp.ok) throw new Error('Cannot read ' + entry.path + ' from arti-input (' + resp.status + ')');
+				return resp.arrayBuffer();
+			});
+		return read.then(function (buf) {
+			var bytes = new Uint8Array(buf);
+			textCache.set(entry.path, bytes);
+			return bytes;
+		});
+	}
+
+	// check returns the built request when it has no errors, else shows them and returns null.
+	function check() {
+		clearMessages();
+		var built = buildRequest();
+		$('yamlPreview').textContent = built.yaml;
+		if (built.errors.length) {
+			showMessage('err', 'Fix these before running:', built.errors);
+			return Promise.resolve(null);
+		}
+		setProgress('Checking…');
+		var textFiles = folder.text && !(built.request.text_data && built.request.text_data.no_text) ? folder.text.files : [];
+		var audioNames = folder.audio ? folder.audio.files.map(function (f) { return f.path; }) : [];
+		return wasmReady.then(function () {
+			return Promise.all(textFiles.map(function (f) {
+				return readText(f).then(function (bytes) { return { name: f.path, bytes: bytes }; });
+			}));
+		}).then(function (texts) {
+			var result = window.ValidateAll(JSON.stringify(built.request), audioNames, texts);
+			setProgress('');
+			var errors = (result && result.errors) || [];
+			if (errors.length) {
+				showMessage('err', 'arti found ' + errors.length + ' problem' + (errors.length === 1 ? '' : 's') + ':', errors);
+				return null;
+			}
+			return built;
+		});
+	}
+
+	// ---- upload and submit ----
+
+	function contentType(path) {
+		var types = { '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.usx': 'application/xml', '.sfm': 'text/plain',
+			'.usfm': 'text/plain', '.csv': 'text/csv', '.json': 'application/json', '.txt': 'text/plain' };
+		return types[ext(path).toLowerCase()] || 'application/octet-stream';
+	}
+
+	function uploadOne(entry) {
+		var tries = 0;
+		function attempt() {
+			tries++;
+			return fetch('/api/upload?key=' + encodeURIComponent(entry.path), {
+				method: 'PUT', body: entry.file, headers: { 'content-type': contentType(entry.path) },
+			}).then(function (resp) {
+				if (resp.ok) return;
+				return resp.text().then(function (t) { throw new Error(entry.path + ': ' + resp.status + ' ' + t.slice(0, 200)); });
+			}).catch(function (err) {
+				if (tries < UPLOAD_TRIES) {
+					return new Promise(function (r) { setTimeout(r, 1000 * tries); }).then(attempt);
+				}
+				throw err;
+			});
+		}
+		return attempt();
+	}
+
+	function uploadAll(files) {
+		var next = 0, done = 0, failures = [];
+		var bytes = files.reduce(function (n, f) { return n + f.file.size; }, 0);
+		var sent = 0;
+		function show() {
+			setProgress('Uploading ' + done + ' of ' + files.length + ' files (' +
+				Math.round(sent / 1048576) + ' of ' + Math.round(bytes / 1048576) + ' MB)');
+		}
+		function worker() {
+			if (next >= files.length) return Promise.resolve();
+			var entry = files[next++];
+			return uploadOne(entry).then(function () {
+				sent += entry.file.size;
+			}, function (err) {
+				failures.push(err.message);
+			}).then(function () {
+				done++;
+				show();
+				return worker();
+			});
+		}
+		show();
+		var workers = [];
+		for (var i = 0; i < UPLOAD_CONCURRENCY; i++) workers.push(worker());
+		return Promise.all(workers).then(function () { return failures; });
+	}
+
+	function replaceExisting(root) {
+		return api('/api/folder?prefix=' + encodeURIComponent(root)).then(function (info) {
+			if (!info.count) return true;
+			var ok = window.confirm('arti-input/' + root + '/ already has ' + info.count + ' files.\n\n' +
+				'Delete all of them and upload this folder in their place?  The deleted files cannot be recovered.');
+			if (!ok) return false;
+			setProgress('Deleting ' + info.count + ' files…');
+			return api('/api/folder/delete', {
+				method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ prefix: root }),
+			}).then(function () { return true; });
+		});
+	}
+
+	function setBusy(on) {
+		busy = on;
+		['checkButton', 'runButton', 'existing', 'template', 'platform', 'languageIso', 'notifyOk', 'notifyErr'].forEach(function (id) {
+			$(id).disabled = on;
+		});
+		if (on) $('redoTraining').disabled = true; else updateTemplateState();
+	}
+
+	function run() {
+		if (busy) return;
+		setBusy(true);
+		var built = null;
+		var existing = folder && folder.source === 'existing';
+		check().then(function (b) {
+			built = b;
+			if (!built) return null;
+			if (existing) return true; // already in arti-input: no upload, nothing replaced
+			return replaceExisting(folder.root);
+		}).then(function (go) {
+			if (!built) return null;
+			if (!go) {
+				showMessage('info', 'Nothing was uploaded: arti-input/' + folder.root + '/ was left as it is.');
+				return null;
+			}
+			if (existing && !built.steps) return null; // the button is disabled for this
+			var upload = existing ? Promise.resolve([]) : uploadAll(folder.files);
+			return upload.then(function (failures) {
+				if (failures.length) {
+					showMessage('err', failures.length + ' files did not upload, so the run was not started. Try again:', failures.slice(0, 20));
+					return null;
+				}
+				saveStore();
+				if (!built.steps) {
+					showMessage('ok', 'Uploaded ' + folder.files.length + ' files to arti-input/' + folder.root + '/. This template has no processing steps, so no run was started.');
+					return null;
+				}
+				setProgress('Starting the run…');
+				var platform = $('platform').value;
+				return api('/api/submit', {
+					method: 'POST', headers: { 'content-type': 'application/json' },
+					body: JSON.stringify({ platform: platform, yaml: built.yaml }),
+				}).then(function (result) {
+					showMessage('ok', (existing ? 'Started the run on arti-input/' + folder.root + '/ on ' :
+						'Uploaded ' + folder.files.length + ' files and started the run on ') +
+						(result.platform === 'modal' ? 'Modal' : 'RunPod') + ' (id ' + result.id + '). ' +
+						'Notify OK and Notify error will hear when it ends.');
+				});
+			});
+		}).catch(function (err) {
+			showMessage('err', err.message || String(err));
+		}).then(function () {
+			setProgress('');
+			setBusy(false);
+		});
+	}
+
+	// ---- wiring ----
+
+	function loadTemplate(name) {
+		templateName = name;
+		templateText = '';
+		if (!name) { updateTemplateState(); return Promise.resolve(); }
+		return api('/api/templates/' + encodeURIComponent(name)).then(function (text) {
+			if (templateName === name) templateText = text;
+			updateTemplateState();
+		}).catch(function (err) {
+			showMessage('err', 'Cannot read template ' + name + ': ' + err.message);
+			updateTemplateState();
+		});
+	}
+
+	function init() {
+		var store = loadStore();
+		if (store.platform) $('platform').value = store.platform;
+
+		var dz = $('dropzone');
+		dz.addEventListener('dragover', function (e) { e.preventDefault(); dz.classList.add('over'); });
+		dz.addEventListener('dragleave', function () { dz.classList.remove('over'); });
+		dz.addEventListener('drop', function (e) {
+			e.preventDefault();
+			dz.classList.remove('over');
+			if (busy) return;
+			$('folderSummary').textContent = 'Reading the folder…';
+			filesFromDrop(e.dataTransfer).then(function (files) { setFolder(files, 'upload'); }).catch(function (err) {
+				clearMessages();
+				showMessage('err', err.message);
+				$('folderSummary').textContent = '';
+			});
+		});
+		dz.addEventListener('click', function () { if (!busy) $('folderInput').click(); });
+		dz.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('folderInput').click(); } });
+		$('folderInput').addEventListener('change', function () { setFolder(filesFromInput(this.files), 'upload'); this.value = ''; });
+
+		['languageIso', 'notifyOk', 'notifyErr', 'platform', 'redoTraining'].forEach(function (id) {
+			$(id).addEventListener('input', updatePreview);
+			$(id).addEventListener('change', updatePreview);
+		});
+		$('template').addEventListener('change', function () { loadTemplate(this.value); });
+		$('checkButton').addEventListener('click', function () {
+			if (busy) return;
+			setBusy(true);
+			check().then(function (built) {
+				if (!built) return;
+				var existing = folder.source === 'existing';
+				showMessage('ok', 'No problems found. ' + (existing ? (built.steps ? 'Ready to run.' : 'This template has no processing steps to run.') :
+					(built.steps ? 'Ready to upload and run.' : 'Ready to upload.')));
+			}).catch(function (err) { showMessage('err', err.message); })
+				.then(function () { setProgress(''); setBusy(false); });
+		});
+		$('runButton').addEventListener('click', run);
+		$('existing').addEventListener('change', function () { chooseExisting(this.value); });
+
+		wasmReady.catch(function (err) { showMessage('err', 'The validator did not load: ' + err.message); });
+
+		api('/api/datasets').then(function (names) {
+			var sel = $('existing');
+			sel.textContent = '';
+			var none = document.createElement('option');
+			none.value = '';
+			none.textContent = names.length ? '(choose a dataset)' : '(arti-input is empty)';
+			sel.appendChild(none);
+			names.forEach(function (n) {
+				var opt = document.createElement('option');
+				opt.value = n;
+				opt.textContent = n;
+				sel.appendChild(opt);
+			});
+		}).catch(function (err) { showMessage('err', 'Cannot list arti-input: ' + err.message); });
+
+		api('/api/me').then(function (who) {
+			me = who;
+			$('who').textContent = who.email;
+			$('username').value = who.username;
+			$('notifyOk').value = store.notifyOk || (who.email + ', ' + DEFAULT_NTFY);
+			$('notifyErr').value = store.notifyErr || (who.email + ', ' + DEFAULT_NTFY);
+			updatePreview();
+		}).catch(function (err) { showMessage('err', 'Cannot tell who is signed in: ' + err.message); });
+
+		api('/api/templates').then(function (names) {
+			var sel = $('template');
+			sel.textContent = '';
+			names.forEach(function (n) {
+				var opt = document.createElement('option');
+				opt.value = n;
+				opt.textContent = n.replace(/\.yaml$/, '');
+				sel.appendChild(opt);
+			});
+			if (names.length === 0) showMessage('err', 'There are no templates in arti-models/templates/.');
+			var chosen = names.indexOf(store.template) >= 0 ? store.template : (names.indexOf('QA.yaml') >= 0 ? 'QA.yaml' : names[0] || '');
+			sel.value = chosen;
+			return loadTemplate(chosen);
+		}).catch(function (err) { showMessage('err', 'Cannot list the templates: ' + err.message); });
+	}
+
+	init();
+})();

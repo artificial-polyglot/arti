@@ -1,6 +1,7 @@
 package validate
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"strings"
@@ -15,15 +16,17 @@ type TextFile struct {
 	Content []byte
 }
 
-// ValidateAllWASM is the single entry point the WASM build exposes to
-// runner_page.js's Save Button saves a yaml version of the request
-// A json copy of the request is passed to ValidateAllWasm which
-// validates the request - all within one Go call, so the two validation
-// steps share state as plain pointer passing instead of needing any
-// cross-WASM-call mechanism.
+// ValidateAllWASM is the single entry point the WASM build exposes to the runner web page
+// (web-cloudflare/runner).  The page builds the request from a template and the dropped folder,
+// and passes a JSON copy of it here with the names of the audio files and the text files' content:
+// the request, the filenames and the text are validated in one Go call.  Unknown fields are errors,
+// as they are when arti decodes the YAML (decode.Decode uses KnownFields), so a misspelled field in
+// a template is caught before the run.
 func ValidateAllWASM(jsonBytes []byte, audioNames []string, textFiles []TextFile) []string {
 	var req request.Request
-	err := json.Unmarshal(jsonBytes, &req)
+	decoder := json.NewDecoder(bytes.NewReader(jsonBytes))
+	decoder.DisallowUnknownFields()
+	err := decoder.Decode(&req)
 	if err != nil {
 		return []string{err.Error()}
 	}

@@ -1,30 +1,81 @@
 # runner
 
-Cloudflare Worker serving the job-request form at `https://run.arti2.workers.dev`.
+The arti run form at `https://run.arti2.workers.dev`.
 
-The form markup/styling is carried over as-is from `arti/controller/web/arti.html`,
-minus the AWS-credentials dropzone and the Upload/YAML-load machinery that only
-made sense with the old S3-upload client (`arti-main.js`, `arti-upload.js`,
-`arti-validation.js` — none of that is used here). The folder dropzone markup
-is kept in place for a later pass but isn't wired to any JS yet.
+A user drops a dataset's folder and picks a template; the page builds the request, validates it
+with arti's own validation (validate.wasm), uploads the folder to arti-input, and starts the run on
+RunPod or Modal.
 
-`runner_page.js` contains the page's own script: it reads the form fields into
-a `Map` (with nested `Map`s for grouped settings like `training`, `timestamps`,
-`compare`), flattens that into plain objects, and downloads it as JSON via the
-**Save JSON** button. No network calls yet — this is just the form -> JSON step.
+## How a run is built
+
+- **Folder.** The dropped folder is uploaded to `arti-input/<folder name>/` with its structure
+  unchanged (hidden files such as `.DS_Store` are skipped).  If that folder is already in
+  arti-input, the page asks before deleting it and uploading in its place.
+- **Existing dataset.** Instead of dropping a folder, the user can choose one of arti-input's
+  top-level folders.  Its file list comes from the Worker and its text files are fetched for
+  validation; nothing is uploaded or replaced, and the button reads Run.  With a template that has
+  no processing steps there is nothing to do, so the button is disabled.
+- **Identifying fields.** `dataset_name` is the one Ident (`[NOPS]` + digit + 6, e.g. N2MGUPNG)
+  found in the folder names.  `username` is the part of the Zero Trust email before `@`.
+  `language_iso` is `dataset_name[2:5]` in lower case, and stays editable: for OBT both runs (the
+  training of a closely related language, and the compare runs on OBT audio) use that language's
+  ISO, which is how the compare runs find its model.  `audio_data` and `text_data` are
+  `s3://arti-input/<folder>/*.<ext>` for the one folder holding the audio (.mp3 or .wav) and the one
+  holding the text (.usx or .SFM).
+- **Template.** `arti-models/templates/*.yaml` holds the rest of the request.  The identifying
+  fields are set on the parsed template.  A template whose text_data sets `no_text: true` needs no
+  text files (likewise audio_data `no_audio`).  A template with only identifying fields (for example
+  just `is_new: true`) has no processing steps: the page uploads and starts nothing.
+- **Redo training**, when ticked, sets `redo_training: true` in the template's `training2` (or
+  `training`) section; unticked, the template's own value stands.  It is disabled for a template
+  that does no training.
+- **Validation.** A JSON copy of the request, the audio filenames and the text files' content go
+  to `ValidateAll` in validate.wasm, which runs arti's request, filename and text checks.  Unknown
+  fields are errors, as in arti.  Nothing is uploaded until there are no errors.
+- Notify OK, Notify error, the template and the platform are remembered in the browser's
+  localStorage; the first time, both notify fields are the user's email and `ntfy/arti2`.
 
 ## Files
 
-- `runner.toml` — Worker config; serves `public/arti.png` via the `ASSETS` binding.
-- `runner.js` — routes `/` to the page, everything else to `ASSETS`.
-- `runner_page.js` — the page itself (HTML/CSS/JS as one exported string).
-- `public/arti.png` — the logo, copied from `arti/controller/web/arti.png`.
+- `runner.toml` - Worker config: the `public/` assets, and R2 bindings `ARTI_INPUT` and
+  `ARTI_MODELS`.
+- `runner.js` - the Worker's `/api/*`: who is signed in, templates, folder check and delete,
+  upload, submit.  `RUNPOD_ENDPOINT` and `MODAL_SUBMIT_URL` are the two run destinations.
+- `public/index.html`, `public/runner_client.js` - the page.
+- `public/validate.wasm`, `public/wasm_exec.js` - built from `../validate_wasm` (see its README);
+  `wasm_exec.js` is TinyGo's (`/usr/local/tinygo/targets/wasm_exec.js`) and must match the TinyGo
+  that built the wasm.
+- `public/js-yaml.min.js` - js-yaml 4.1.0 (MIT), parses templates and writes the request YAML.
+
+## Setup, once
+
+- Zero Trust: protect `run.arti2.workers.dev` (Worker, Settings, Domains & Routes, Cloudflare
+  Access).  The Worker refuses `/api/*` without an Access identity.
+- Secrets, which the page never sees:
+
+  ```
+  wrangler secret put RUNPOD_API_KEY -c runner.toml   # a RunPod key with job access only
+  wrangler secret put MODAL_KEY -c runner.toml        # a Modal proxy auth token (Settings, Proxy Auth Tokens)
+  wrangler secret put MODAL_SECRET -c runner.toml
+  ```
+
+- Modal: deploy the app once with `cmd/dispatch/modal/modal_deploy.sh <tag>` and put the printed
+  `submit` URL into `MODAL_SUBMIT_URL` in runner.js.
+
+## Releasing a new arti image
+
+`Docker/runpod_arti/build_image.sh`, then `Docker/runpod_arti/runpod_set_image.sh <tag>` for
+RunPod and `cmd/dispatch/modal/modal_deploy.sh <tag>` for Modal.
 
 ## Local dev
 
 ```
 wrangler dev -c runner.toml
 ```
+
+On localhost there is no Access, so the user is `dev@localhost`, and R2 is wrangler's local
+simulation; put a template there with
+`wrangler r2 object put arti-models/templates/QA.yaml --local --file QA.yaml -c runner.toml`.
 
 ## Deploy
 

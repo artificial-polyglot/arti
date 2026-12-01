@@ -7,7 +7,14 @@ Keychain:
 
     cmd/dispatch/modal/run_modal.sh ~/arti2/P2LBEBTI_modal.yaml
 
-Settings, read from the environment when the run starts (run_modal.sh passes them through):
+The runner web page (web-cloudflare/runner) starts runs through submit, a web endpoint of the
+deployed app.  Deploy it with modal_deploy.sh, giving the image tag: a deployed app keeps the image
+it was deployed with, so deploying again is how a new build reaches the web page's runs.
+
+    cmd/dispatch/modal/modal_deploy.sh v0.1.152
+
+Settings, read from the environment when the run starts or the app is deployed (run_modal.sh and
+modal_deploy.sh pass them through):
 
     ARTI_IMAGE            Docker image to run (required), e.g. garyngriswold/runpod_arti:v0.1.143
     ARTI_MODAL_GPU        Modal GPU type (default RTX-PRO-6000, the full 96 GB card)
@@ -67,6 +74,22 @@ def run(request_yaml: str, app_name: str = "/app/runpod_arti") -> dict:
     if result.returncode != 0:
         return {"error": "process failed", "returncode": result.returncode, "stdout": stdout}
     return {"status": "complete", "output": stdout}
+
+
+# The web page's entry point: a small container that only spawns run and returns its call id, so
+# the request does not wait for the run.  requires_proxy_auth: Modal rejects any request without a
+# proxy auth token (headers Modal-Key and Modal-Secret), which the runner Worker holds as secrets.
+web_image = modal.Image.debian_slim().pip_install("fastapi[standard]")
+
+
+@app.function(image=web_image)
+@modal.fastapi_endpoint(method="POST", requires_proxy_auth=True)
+def submit(body: dict) -> dict:
+    request_yaml = body.get("request_yaml", "")
+    if not isinstance(request_yaml, str) or request_yaml.strip() == "":
+        return {"error": "request_yaml is missing"}
+    call = run.spawn(request_yaml, body.get("app_name", "/app/runpod_arti"))
+    return {"id": call.object_id}
 
 
 @app.local_entrypoint()

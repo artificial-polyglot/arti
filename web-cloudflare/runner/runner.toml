@@ -10,12 +10,23 @@ enabled = true
 enabled = true
 invocation_logs = true
 
-# Served at the workers.dev subdomain: https://run.arti2.workers.dev
-# To serve on a custom zone instead, add a route, e.g.:
-# routes = [
-#   { pattern = "internal.arti.example/*", zone_name = "arti.example" }
-# ]
+# Served at the workers.dev subdomain: https://run.arti2.workers.dev, behind Cloudflare Zero Trust
+# (the Worker's Settings, Domains & Routes, Cloudflare Access).  Without Access anyone with the URL
+# could upload and start runs; the Worker refuses /api/* when there is no Access identity.
 
+# The page: index.html, runner_client.js, js-yaml.min.js, wasm_exec.js, validate.wasm, arti.jpg.
+# Files are served before the Worker runs; anything else (/api/*) goes to runner.js.
 [assets]
 directory = "./public"
 binding = "ASSETS"
+
+[[r2_buckets]]
+binding = "ARTI_INPUT"
+bucket_name = "arti-input"
+
+[[r2_buckets]]
+binding = "ARTI_MODELS"
+bucket_name = "arti-models"
+
+# Secrets, set once with wrangler secret put NAME -c runner.toml (see runner.js):
+#   RUNPOD_API_KEY, MODAL_KEY, MODAL_SECRET

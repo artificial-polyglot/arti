@@ -8,6 +8,7 @@ import (
 	"github.com/artificial-polyglot/arti/request/validate"
 )
 
+// ValidateAll(requestJSON, audioNames, textFiles), called by web-cloudflare/runner/public/runner_client.js:
 // ValidateAll(requestJSON: string, audioNames: string[], textFiles: {name: string, bytes: Uint8Array}[])
 // returns {errors: string[]}; no errors means the request and the files were understood.
 func validateAll(this js.Value, args []js.Value) (result any) {
