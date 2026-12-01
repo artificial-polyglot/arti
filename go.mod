@@ -15,6 +15,7 @@ require (
 	github.com/sergi/go-diff v1.3.1
 	github.com/u2takey/ffmpeg-go v0.5.0
 	github.com/xuri/excelize/v2 v2.8.1
+	golang.org/x/sys v0.44.0
 	golang.org/x/text v0.18.0
 	gonum.org/v1/gonum v0.15.1
 	gopkg.in/yaml.v3 v3.0.1
@@ -54,7 +55,6 @@ require (
 	golang.org/x/exp v0.0.0-20240416160154-fe59bbe5cc7f // indirect
 	golang.org/x/image v0.18.0 // indirect
 	golang.org/x/net v0.29.0 // indirect
-	golang.org/x/sys v0.44.0 // indirect
 	gopkg.in/alexcesaro/quotedprintable.v3 v3.0.0-20150716171945-2caba252f4dc // indirect
 	gopkg.in/check.v1 v1.0.0-20200227125254-8fa46927fb4f // indirect
 	gopkg.in/gomail.v2 v2.0.0-20160411212932-81ebce5c23df // indirect

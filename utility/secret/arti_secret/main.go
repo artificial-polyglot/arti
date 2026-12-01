@@ -1,6 +1,6 @@
 // arti_secret prints one of arti's secrets, so that shell and Python scripts find secrets the
 // same way the Go code does (see package secret): from an environment variable if one is set,
-// otherwise from the macOS Keychain.
+// otherwise from the credential store (the macOS Keychain or Windows Credential Manager).
 //
 // Usage:
 //
@@ -31,7 +31,7 @@ func main() {
 	}
 	value := secret.Get(name)
 	if value == "" {
-		_, _ = fmt.Fprintf(os.Stderr, "arti_secret: %s is in neither the environment nor the Keychain\n", name)
+		_, _ = fmt.Fprintf(os.Stderr, "arti_secret: %s is in neither the environment nor the credential store\n", name)
 		os.Exit(1)
 	}
 	fmt.Println(value)
