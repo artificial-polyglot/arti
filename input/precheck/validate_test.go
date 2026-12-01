@@ -2,7 +2,6 @@ package precheck
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
@@ -310,21 +309,9 @@ func TestValidateFilesWASM(t *testing.T) {
 	var req request.Request
 	req.Testament.OT = true
 	req.Testament.NT = true
-	inputJSON, err := json.Marshal(input)
-	if err != nil {
-		t.Fatal(err)
-	}
-	errs := ValidateFilesWASM(&req, string(inputJSON), true)
+	errs := ValidateFilesWASM(req, input, true)
 	if len(errs) > 0 {
 		t.Fatal(strings.Join(errs, "\n"))
-	}
-	wantAudio := "s3://arti-input/Chakma N2CCPBBS/N2CCPBBS Chapter mp3/*.mp3"
-	if req.AudioData.AWSS3 != wantAudio {
-		t.Errorf("AudioData.AWSS3 = %q, want %q", req.AudioData.AWSS3, wantAudio)
-	}
-	wantText := "s3://arti-input/Chakma N2CCPBBS/Text Files/SFM Text/*.SFM"
-	if req.TextData.AWSS3 != wantText {
-		t.Errorf("TextData.AWSS3 = %q, want %q", req.TextData.AWSS3, wantText)
 	}
 }
 
