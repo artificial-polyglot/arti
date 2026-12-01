@@ -14,7 +14,7 @@ if [ $# -ne 1 ]; then
     echo "usage: $0 version (e.g. v0.1.152)" >&2
     exit 1
 fi
-ARTI_IMAGE="garyngriswold/runpod_arti:$1"
+ARTI_IMAGE="garyngriswold/arti2:$1"
 repo="$(cd "$(dirname "$0")/../../.." && pwd)"
 
 if ! docker manifest inspect "$ARTI_IMAGE" >/dev/null 2>&1; then

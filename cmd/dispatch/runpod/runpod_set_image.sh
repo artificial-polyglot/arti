@@ -16,7 +16,7 @@ if [ $# -ne 1 ]; then
 fi
 version="$1"
 endpoint="${RUNPOD_ENDPOINT:-gb0sb7j7fauouy}"
-image="garyngriswold/runpod_arti:${version}"
+image="garyngriswold/arti2:${version}"
 repo="$(cd "$(dirname "$0")/../../.." && pwd)"
 
 if ! docker manifest inspect "$image" >/dev/null 2>&1; then

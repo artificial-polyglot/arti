@@ -15,12 +15,12 @@ fi
 version="$1"
 cd "$(dirname "$0")/.."
 docker builder prune
-docker build --platform linux/amd64 -f Docker/Dockerfile -t runpod_arti .
+docker build --platform linux/amd64 -f Docker/Dockerfile -t arti2 .
 
 # Until .dockerignore was added (2026-11-20) every pushed image held README.secret and env.secret,
 # with live keys, in a public repository.  Refuse to push if any such file is in the image.
 set +x
-found=$(docker run --rm --platform linux/amd64 --entrypoint find runpod_arti / \
+found=$(docker run --rm --platform linux/amd64 --entrypoint find arti2 / \
     \( -path /proc -o -path /sys \) -prune -o \
     \( -name '*.secret' -o -name '*.secrets' -o -name '.env' -o -name '.env.*' \) -print 2>/dev/null || true)
 if [ -n "$found" ]; then
@@ -34,8 +34,8 @@ echo "no secret files in the image"
 set -x
 
 docker login
-docker tag runpod_arti garyngriswold/runpod_arti:${version}
-docker push garyngriswold/runpod_arti:${version}
+docker tag arti2 garyngriswold/arti2:${version}
+docker push garyngriswold/arti2:${version}
 
 curl -d "Build ${version} finished" https://ntfy.sh/arti2 \
     -H "Authorization: Bearer ${ntfy_token}"

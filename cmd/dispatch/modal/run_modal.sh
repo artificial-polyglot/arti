@@ -1,7 +1,7 @@
 #!/bin/bash
 # Run an arti request on Modal.  See arti_modal.py for the settings and the Modal secrets it needs.
 #
-#   ARTI_IMAGE=garyngriswold/runpod_arti:v0.1.143 cmd/dispatch/modal/run_modal.sh ~/arti2/P2LBEBTI_modal.yaml
+#   ARTI_IMAGE=garyngriswold/arti2:v0.1.143 cmd/dispatch/modal/run_modal.sh ~/arti2/P2LBEBTI_modal.yaml
 #
 # The Modal token comes from utility/secret (the Keychain), not ~/.modal.toml, so no plain-text copy
 # is kept.  Make a token in the Modal dashboard (Settings, API Tokens) and add both halves:
@@ -16,7 +16,7 @@ if [ $# -ne 1 ]; then
     echo "usage: ARTI_IMAGE=image:tag $0 request.yaml" >&2
     exit 1
 fi
-: "${ARTI_IMAGE:?set ARTI_IMAGE, e.g. garyngriswold/runpod_arti:v0.1.143}"
+: "${ARTI_IMAGE:?set ARTI_IMAGE, e.g. garyngriswold/arti2:v0.1.143}"
 yaml="$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"
 repo="$(cd "$(dirname "$0")/../../.." && pwd)"
 

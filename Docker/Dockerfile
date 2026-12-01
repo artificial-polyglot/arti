@@ -6,7 +6,7 @@ COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
 RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
-    go build -o /app/runpod_arti ./Docker
+    go build -o /app/arti2 ./Docker
 
 # ---- Stage 2: runtime with Python for the RunPod handler ----
 FROM python:3.11-slim
@@ -98,6 +98,6 @@ ENV GOPROJ=/app/arti
 COPY --from=build /src ${GOPROJ}
 RUN find ${GOPROJ} -name "*.go" -delete
 
-COPY --from=build /app/runpod_arti /app/runpod_arti
+COPY --from=build /app/arti2 /app/arti2
 COPY Docker/handler.py /app/handler.py
 CMD ["python", "-u", "/app/handler.py"]

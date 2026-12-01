@@ -18,7 +18,7 @@ func main() {
 func run(args []string) *log.Status {
 	var ctx = context.WithValue(context.Background(), "runType", "runpod")
 	if len(args) != 1 {
-		return log.ErrorNoErr(ctx, 500, "usage: runpod_arti <request.yaml>")
+		return log.ErrorNoErr(ctx, 500, "usage: arti2 <request.yaml>")
 	}
 	yamlString := args[0]
 	yamlBytes := []byte(yamlString)

@@ -7,7 +7,7 @@ Docker/build_image.sh v0.1.147
 # Command to run_modal.sh
 
 ARTI_REGISTRY_SECRET=docker_account \
-    ARTI_IMAGE=garyngriswold/runpod_arti:v0.1.xxx \
+    ARTI_IMAGE=garyngriswold/arti2:v0.1.xxx \
     cmd/dispatch/modal/run_modal.sh ~/arti2/request.yaml
 
 # Running a Modal Commnd that requires API keys

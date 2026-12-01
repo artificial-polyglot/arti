@@ -27,7 +27,7 @@
 const RUNPOD_ENDPOINT = "gb0sb7j7fauouy";
 const MODAL_SUBMIT_URL = "https://WORKSPACE--arti-submit.modal.run";
 
-const APP_NAME = "/app/runpod_arti";
+const APP_NAME = "/app/arti2";
 const TIMEOUT_MINUTES = 1000; // RunPod's handler.py stops a run after 60 minutes unless told otherwise
 const TEMPLATE_PREFIX = "templates/";
 

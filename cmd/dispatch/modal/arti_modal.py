@@ -1,6 +1,6 @@
 """Run an arti request on Modal, using the same Docker image as RunPod.
 
-The image's /app/runpod_arti binary does the work, exactly as RunPod's handler.py runs it; this
+The image's /app/arti2 binary does the work, exactly as RunPod's handler.py runs it; this
 file only tells Modal which image, GPU, CPU and memory to use and hands the binary the request.
 Start a run with run_modal.sh (next to this file), which supplies the Modal token from the
 Keychain:
@@ -16,7 +16,7 @@ it was deployed with, so deploying again is how a new build reaches the web page
 Settings, read from the environment when the run starts or the app is deployed (run_modal.sh and
 modal_deploy.sh pass them through):
 
-    ARTI_IMAGE            Docker image to run (required), e.g. garyngriswold/runpod_arti:v0.1.143
+    ARTI_IMAGE            Docker image to run (required), e.g. garyngriswold/arti2:v0.1.143
     ARTI_MODAL_GPU        Modal GPU type (default RTX-PRO-6000, the full 96 GB card)
     ARTI_REGISTRY_SECRET  name of a Modal secret holding the Docker Hub login, needed only once
                           the repository is private (unset: the image is pulled without a login)
@@ -66,7 +66,7 @@ image = (
     timeout=TIMEOUT,
     secrets=[modal.Secret.from_name("arti")],
 )
-def run(request_yaml: str, app_name: str = "/app/runpod_arti") -> dict:
+def run(request_yaml: str, app_name: str = "/app/arti2") -> dict:
     # Like RunPod's handler.py: the binary's stdout is returned, its stderr (the log) goes to
     # Modal's log, and completion is reported by the request's own notify_ok / notify_err.
     result = subprocess.run([app_name, request_yaml], stdout=subprocess.PIPE, stderr=None, text=True)
@@ -88,14 +88,14 @@ def submit(body: dict) -> dict:
     request_yaml = body.get("request_yaml", "")
     if not isinstance(request_yaml, str) or request_yaml.strip() == "":
         return {"error": "request_yaml is missing"}
-    call = run.spawn(request_yaml, body.get("app_name", "/app/runpod_arti"))
+    call = run.spawn(request_yaml, body.get("app_name", "/app/arti2"))
     return {"id": call.object_id}
 
 
 @app.local_entrypoint()
-def main(yaml: str, app_name: str = "/app/runpod_arti"):
+def main(yaml: str, app_name: str = "/app/arti2"):
     if not IMAGE:
-        raise SystemExit("ARTI_IMAGE is not set, e.g. ARTI_IMAGE=garyngriswold/runpod_arti:v0.1.143")
+        raise SystemExit("ARTI_IMAGE is not set, e.g. ARTI_IMAGE=garyngriswold/arti2:v0.1.143")
     request_yaml = Path(yaml).expanduser().read_text()
     print(f"running {Path(yaml).name} on Modal: {IMAGE}, {GPU}, {CPU:g} cores, memory {MEMORY} MiB")
     # spawn, not remote: a remote call is cancelled if this local process stops or loses its
