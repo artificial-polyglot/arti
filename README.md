@@ -12,6 +12,10 @@ an audio New Testament from 10-15 days to 2-3 hours.  The service,
 which is nicknamed Arti, was developed pro bono and is MIT-licensed.
 It is currently used to validate audio Bibles that are recorded in the field.
 
+## Setup
+
+To install arti with your own accounts, see [Setting up arti from scratch](README_SETUP.md).
+
 ## Features
 
 * Read Text - Supports USX, USFM, Excel script, and CSV formats.  
