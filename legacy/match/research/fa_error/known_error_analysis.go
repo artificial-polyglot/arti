@@ -29,7 +29,7 @@ type AudioError struct {
 }
 
 func main() {
-	directory := "./match/research/fa_error/data"
+	directory := "./legacy/match/research/fa_error/data"
 	audioErr, err := readErrorCSV(filepath.Join(directory, "N2CUL_MNT_errors.csv"))
 	if err != nil {
 		panic(err)

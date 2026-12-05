@@ -102,7 +102,7 @@ func (f *ForcedAlign) forcedAlign(audioFile string, textFile string, lang string
 	var result string
 	var status *log.Status
 	MMSFAPYTHON := os.Getenv("FCBH_MMS_ADAPTER_PYTHON")
-	pythonScript := filepath.Join(os.Getenv("GOPROJ"), "/mms/forced_align/align_and_segment.py")
+	pythonScript := filepath.Join(os.Getenv("GOPROJ"), "legacy/mms/forced_align/align_and_segment.py")
 	outputDir := filepath.Join(tempDir, `output`)
 	cmd := exec.Command(MMSFAPYTHON,
 		pythonScript,

@@ -1,9 +1,8 @@
-package mms
+package search
 
 import (
 	"context"
 	log "github.com/artificial-polyglot/arti/logger"
-	"github.com/artificial-polyglot/arti/utility/lang_tree/search"
 	"os"
 	"path/filepath"
 	"strings"
@@ -30,7 +29,7 @@ func CheckLanguage(ctx context.Context, lang string, sttLang string, aiTool stri
 	if sttLang != `` {
 		result = sttLang
 	} else {
-		var tree = search.NewLanguageTree(ctx)
+		var tree = NewLanguageTree(ctx)
 		err := tree.Load()
 		if err != nil {
 			return result, log.Error(ctx, 500, err, `Error loading language`)

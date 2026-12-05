@@ -69,7 +69,7 @@ func (t *Wav2Vec2Trainer) VerifyTrained(since time.Time) *log.Status {
 	if err != nil {
 		return log.Error(t.ctx, 500, err, t.modelBase+" training did not produce a safetensor file", path)
 	}
-	if info.Size() <= 1000000 { // must be GT 1Meg, like mms.HasLocalAdapter
+	if info.Size() <= 1000000 { // must be GT 1Meg, like search.HasLocalAdapter
 		return log.ErrorNoErr(t.ctx, 500, path+" file is too small to be a model", path, info.Size())
 	}
 	if info.ModTime().Before(since) {

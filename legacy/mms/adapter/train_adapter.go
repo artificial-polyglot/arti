@@ -65,7 +65,7 @@ func (t *TrainAdapter) VerifyTrained(since time.Time) *log.Status {
 	if err != nil {
 		return log.Error(t.ctx, 500, err, "MMS adapter training did not produce an adapter file", path)
 	}
-	if info.Size() <= 1000000 { // must be GT 1Meg, like mms.HasLocalAdapter
+	if info.Size() <= 1000000 { // must be GT 1Meg, like search.HasLocalAdapter
 		return log.ErrorNoErr(t.ctx, 500, "MMS adapter file is too small to be a trained adapter", path, info.Size())
 	}
 	if info.ModTime().Before(since) {
@@ -91,7 +91,7 @@ func (t *TrainAdapter) Train(files []generic.InputFile) *log.Status {
 		return status
 	}
 	pythonPath := os.Getenv(`FCBH_MMS_ADAPTER_PYTHON`)
-	pythonScript := filepath.Join(os.Getenv("GOPROJ"), "mms/adapter/trainer.py")
+	pythonScript := filepath.Join(os.Getenv("GOPROJ"), "legacy/mms/adapter/trainer.py")
 	status = stdio_exec.RunScriptWithLogging(t.ctx, pythonPath, pythonScript,
 		t.langISO,
 		t.conn.DatabasePath,

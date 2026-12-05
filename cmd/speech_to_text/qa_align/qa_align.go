@@ -12,9 +12,9 @@ import (
 	"github.com/artificial-polyglot/arti/generic"
 	"github.com/artificial-polyglot/arti/input"
 	log "github.com/artificial-polyglot/arti/logger"
-	"github.com/artificial-polyglot/arti/mms"
 	"github.com/artificial-polyglot/arti/request"
 	"github.com/artificial-polyglot/arti/utility/ffmpeg"
+	"github.com/artificial-polyglot/arti/utility/lang_tree/search"
 	"github.com/artificial-polyglot/arti/utility/s3_datastore"
 	"github.com/artificial-polyglot/arti/utility/stdio_exec"
 )
@@ -61,7 +61,7 @@ func (a *QAAlign) ProcessFiles() *log.Status {
 		lang = a.sttLang
 	}
 	if a.modelType == "mms" {
-		lang, status = mms.CheckLanguage(a.ctx, a.lang, a.sttLang, "mms_asr")
+		lang, status = search.CheckLanguage(a.ctx, a.lang, a.sttLang, "mms_asr")
 		if status != nil {
 			return status
 		}

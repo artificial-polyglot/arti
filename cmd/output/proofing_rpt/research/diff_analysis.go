@@ -9,7 +9,7 @@ import (
 	"slices"
 
 	"github.com/artificial-polyglot/arti/generic"
-	"github.com/artificial-polyglot/arti/match/diff"
+	"github.com/artificial-polyglot/arti/legacy/match/diff"
 	"github.com/artificial-polyglot/arti/utility/s3_datastore"
 )
 

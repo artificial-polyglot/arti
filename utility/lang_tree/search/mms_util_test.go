@@ -1,4 +1,4 @@
-package mms
+package search
 
 import (
 	"context"

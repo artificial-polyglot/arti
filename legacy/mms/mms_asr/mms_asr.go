@@ -9,9 +9,9 @@ import (
 	"github.com/artificial-polyglot/arti/db"
 	"github.com/artificial-polyglot/arti/generic"
 	log "github.com/artificial-polyglot/arti/logger"
-	"github.com/artificial-polyglot/arti/mms"
 	"github.com/artificial-polyglot/arti/request"
 	"github.com/artificial-polyglot/arti/utility/ffmpeg"
+	"github.com/artificial-polyglot/arti/utility/lang_tree/search"
 	"github.com/artificial-polyglot/arti/utility/s3_datastore"
 	"github.com/artificial-polyglot/arti/utility/stdio_exec"
 	"github.com/artificial-polyglot/arti/utility/uroman"
@@ -55,7 +55,7 @@ func (a *MMSASR) ProcessFiles(files []generic.InputFile) *log.Status {
 		lang = a.sttLang
 	}
 	if !a.adapter {
-		lang, status = mms.CheckLanguage(a.ctx, a.lang, a.sttLang, "mms_asr")
+		lang, status = search.CheckLanguage(a.ctx, a.lang, a.sttLang, "mms_asr")
 		if status != nil {
 			return status
 		}
@@ -69,7 +69,7 @@ func (a *MMSASR) ProcessFiles(files []generic.InputFile) *log.Status {
 		useAdapter = "adapter"
 		bucket := os.Getenv("FCBH_MODELS_BUCKET")
 		prefix, localDir := request.ModelS3PrefixAndPath("mms_adapter", lang)
-		if !mms.HasLocalAdapter(localDir, lang) {
+		if !search.HasLocalAdapter(localDir, lang) {
 			var s3Client s3_datastore.S3Client
 			s3Client, status = s3_datastore.NewS3Client(a.ctx)
 			if status != nil {
@@ -89,7 +89,7 @@ func (a *MMSASR) ProcessFiles(files []generic.InputFile) *log.Status {
 			}
 		}
 	}
-	pythonScript := filepath.Join(os.Getenv("GOPROJ"), "mms/mms_asr/mms_asr.py")
+	pythonScript := filepath.Join(os.Getenv("GOPROJ"), "legacy/mms/mms_asr/mms_asr.py")
 	a.mmsAsrPy, status = stdio_exec.NewStdioExec(a.ctx, os.Getenv(`FCBH_MMS_ADAPTER_PYTHON`), pythonScript, lang,
 		a.dbPath, a.decoderType.String(), useAdapter)
 	if status != nil {
