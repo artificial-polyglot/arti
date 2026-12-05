@@ -14,7 +14,7 @@
 //   GET    /api/folder?prefix=<dir>  {count}: objects already in arti-input under <dir>/
 //   POST   /api/folder/delete        {prefix} deletes every object in arti-input under <prefix>/
 //   PUT    /api/upload?key=<key>     the body becomes arti-input/<key>
-//   POST   /api/submit               {platform: "runpod"|"modal", yaml} starts the run
+//   POST   /api/submit               {platform: "runpod"|"modal", yaml} starts the run: {platform, id, logs}
 //
 // Secrets (wrangler secret put NAME -c runner.toml), never sent to the page:
 //   RUNPOD_API_KEY  a RunPod key with job access to api.runpod.ai (no management rights needed)
@@ -25,7 +25,13 @@
 // cmd/dispatch/runpod/runpod_set_image.sh; Modal's with cmd/dispatch/modal/modal_deploy.sh, whose
 // first deploy prints the submit URL to put here.
 const RUNPOD_ENDPOINT = "gb0sb7j7fauouy";
-const MODAL_SUBMIT_URL = "https://WORKSPACE--arti-submit.modal.run";
+const MODAL_SUBMIT_URL = "https://gary-griswold--arti-submit.us-east.modal.run";
+
+// Where a run's log can be followed, shown on the page after a submit.  Modal's app page lists each
+// call with its live log; RunPod's endpoint page lists requests by job id, with the workers' logs.
+const RUNPOD_LOG_URL = `https://console.runpod.io/serverless/user/endpoint/${RUNPOD_ENDPOINT}`;
+const MODAL_LOG_URL = "https://modal.com/apps/gary-griswold/main/deployed/arti";
+const MODAL_LOG_COMMAND = "modal app logs arti";
 
 const APP_NAME = "/app/arti2";
 const TIMEOUT_MINUTES = 1000; // RunPod's handler.py stops a run after 60 minutes unless told otherwise
@@ -181,7 +187,7 @@ async function submitRunPod(env, yaml, email) {
   try { id = JSON.parse(text).id || ""; } catch (e) { /* reported below */ }
   if (!id) return json({ error: "RunPod gave no job id: " + text.slice(0, 500) }, 502);
   console.log("submitted to RunPod", id, "for", email);
-  return json({ platform: "runpod", id });
+  return json({ platform: "runpod", id, logs: { url: RUNPOD_LOG_URL } });
 }
 
 async function submitModal(env, yaml, email) {
@@ -202,7 +208,7 @@ async function submitModal(env, yaml, email) {
   try { result = JSON.parse(text); } catch (e) { /* reported below */ }
   if (!result.id) return json({ error: "Modal gave no call id: " + (result.error || text.slice(0, 500)) }, 502);
   console.log("submitted to Modal", result.id, "for", email);
-  return json({ platform: "modal", id: result.id });
+  return json({ platform: "modal", id: result.id, logs: { url: MODAL_LOG_URL, command: MODAL_LOG_COMMAND } });
 }
 
 // userEmail is the Zero Trust identity.  wrangler dev on localhost has no Access in front of it,

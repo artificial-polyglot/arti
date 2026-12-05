@@ -45,6 +45,21 @@ func ValidateAllWASM(jsonBytes []byte, audioNames []string, textFiles []TextFile
 	return errors
 }
 
+// ValidateRequestWASM checks a request on its own, for a run on data already in arti-input: the
+// runner page passes a request file the user dropped, whose audio and text were checked when they
+// were uploaded.  It decodes and validates the request exactly as ValidateAllWASM does, but checks
+// no files.
+func ValidateRequestWASM(jsonBytes []byte) []string {
+	var req request.Request
+	decoder := json.NewDecoder(bytes.NewReader(jsonBytes))
+	decoder.DisallowUnknownFields()
+	err := decoder.Decode(&req)
+	if err != nil {
+		return []string{err.Error()}
+	}
+	return ValidateRequest(context.Background(), &req)
+}
+
 type RequestValidator struct {
 	ctx    context.Context
 	errors []string

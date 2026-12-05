@@ -11,6 +11,10 @@
 //    already in arti-input) and then submitted to RunPod or Modal.  A template with no processing
 //    steps only uploads.  A dataset chosen from arti-input instead of dropped is not uploaded: its
 //    file list comes from the Worker, and its text files are fetched for validation.
+// 5. Instead of data, the user can drop a request YAML file, such as one saved with Download
+//    request, to run it on data already in arti-input.  The request takes the template's place:
+//    its language ISO, notify fields and redo training can be edited, and the username becomes the
+//    signed-in user's.  Only the request is validated; its data was checked when it was uploaded.
 // The notify fields, template and platform are kept in localStorage for the next run.
 (function () {
 	'use strict';
@@ -28,6 +32,7 @@
 
 	var me = { email: '', username: '' };
 	var folder = null; // {root, files: [{path, file}], ident, audio, text, problems: []}
+	var requestFile = null; // {name, obj}: a dropped request file, run on data already in arti-input
 	var templateText = '';
 	var templateName = '';
 	var textCache = new Map(); // path -> Uint8Array
@@ -55,6 +60,7 @@
 			box.appendChild(ul);
 		}
 		$('messages').appendChild(box);
+		return box;
 		box.scrollIntoView({ block: 'nearest' });
 	}
 
@@ -133,6 +139,16 @@
 				return p.then(function () { return walkEntry(child, out); });
 			}, Promise.resolve());
 		});
+	}
+
+	// droppedYAML returns the File when a single .yaml or .yml file (not a folder) was dropped.
+	function droppedYAML(dataTransfer) {
+		var items = dataTransfer.items;
+		if (!items || items.length !== 1) return null;
+		var entry = items[0].webkitGetAsEntry ? items[0].webkitGetAsEntry() : null;
+		var file = dataTransfer.files[0];
+		if (!file || !/\.ya?ml$/i.test(file.name) || (entry && !entry.isFile)) return null;
+		return file;
 	}
 
 	function filesFromDrop(dataTransfer) {
@@ -223,6 +239,7 @@
 	function setFolder(files, source) {
 		clearMessages();
 		textCache = new Map();
+		requestFile = null;
 		if (source === 'upload') $('existing').value = '';
 		if (files.length === 0) {
 			folder = null;
@@ -235,9 +252,51 @@
 		refreshFields();
 	}
 
+	// setRequestFile takes the text of a dropped request file.  It replaces any folder: the request
+	// names data already in arti-input, so nothing is uploaded.
+	function setRequestFile(name, text) {
+		clearMessages();
+		var obj;
+		try {
+			obj = jsyaml.load(text);
+		} catch (e) {
+			showMessage('err', name + ' is not valid YAML:', [e.message]);
+			return;
+		}
+		if (obj === null || typeof obj !== 'object' || Array.isArray(obj)) {
+			showMessage('err', name + ' is not a request: it is not a YAML mapping.');
+			return;
+		}
+		folder = null;
+		textCache = new Map();
+		requestFile = { name: name, obj: obj };
+		$('existing').value = '';
+		$('languageIso').value = typeof obj.language_iso === 'string' ? obj.language_iso : '';
+		$('notifyOk').value = asList(obj.notify_ok).join(', ');
+		$('notifyErr').value = asList(obj.notify_err).join(', ');
+		var section = trainingSection(obj);
+		$('redoTraining').checked = Boolean(section && obj[section].redo_training);
+		$('template').disabled = true;
+		refreshFields();
+		updateTemplateState();
+	}
+
+	function asList(value) {
+		if (Array.isArray(value)) return value.map(String);
+		return typeof value === 'string' && value !== '' ? [value] : [];
+	}
+
+	// dataName describes a request's audio_data or text_data for the read-only fields.
+	function dataName(data, none) {
+		if (!data || typeof data !== 'object') return '';
+		if (data[none]) return '(none)';
+		var keys = Object.keys(data).filter(function (k) { return data[k] !== '' && data[k] !== false; });
+		return keys.map(function (k) { return typeof data[k] === 'string' ? data[k] : k; }).join(', ');
+	}
+
 	function chooseExisting(name) {
 		if (busy) return;
-		if (!name) { folder = null; clearMessages(); refreshFields(); return; }
+		if (!name) { folder = null; requestFile = null; clearMessages(); refreshFields(); return; }
 		$('folderSummary').textContent = 'Reading arti-input/' + name + '/…';
 		api('/api/dataset?folder=' + encodeURIComponent(name)).then(function (objects) {
 			if ($('existing').value !== name) return; // another choice was made meanwhile
@@ -253,6 +312,18 @@
 	}
 
 	function refreshFields() {
+		if (!busy) $('template').disabled = Boolean(requestFile);
+		if (requestFile) {
+			var r = requestFile.obj;
+			$('datasetName').value = typeof r.dataset_name === 'string' ? r.dataset_name : '';
+			$('audioData').value = dataName(r.audio_data, 'no_audio');
+			$('textData').value = dataName(r.text_data, 'no_text');
+			$('folderSummary').textContent = 'Request file ' + requestFile.name +
+				': runs on data already in arti-input, and nothing is uploaded. The template is not used.';
+			updateRunButton();
+			updatePreview();
+			return;
+		}
 		var f = folder;
 		$('datasetName').value = f ? f.ident : '';
 		$('languageIso').value = f && f.ident ? f.ident.slice(2, 5).toLowerCase() : '';
@@ -276,9 +347,9 @@
 	// template that has no processing steps has nothing to do.
 	function updateRunButton() {
 		var obj = null;
-		try { obj = parseTemplate(); } catch (e) { /* reported by Check */ }
+		try { obj = baseObject(); } catch (e) { /* reported by Check */ }
 		var steps = !obj || hasSteps(obj);
-		var existing = folder && folder.source === 'existing';
+		var existing = Boolean(requestFile) || (folder && folder.source === 'existing');
 		var button = $('runButton');
 		button.textContent = existing ? (steps ? 'Run' : 'Nothing to run') : (steps ? 'Upload and run' : 'Upload');
 		if (!busy) button.disabled = Boolean(existing && !steps);
@@ -293,6 +364,11 @@
 		return obj;
 	}
 
+	// baseObject is what the request is built on: the dropped request file, or else the template.
+	function baseObject() {
+		return requestFile ? requestFile.obj : parseTemplate();
+	}
+
 	function hasSteps(obj) {
 		return Object.keys(obj).some(function (k) { return IDENTIFYING.indexOf(k) < 0; });
 	}
@@ -305,7 +381,7 @@
 
 	function updateTemplateState() {
 		var obj = null;
-		try { obj = parseTemplate(); } catch (e) { /* reported by Check */ }
+		try { obj = baseObject(); } catch (e) { /* reported by Check */ }
 		var section = obj ? trainingSection(obj) : '';
 		var trains = section !== '' && !obj[section].no_training;
 		var box = $('redoTraining');
@@ -322,6 +398,7 @@
 	// buildRequest returns {request, yaml, errors, steps}.  Errors here are the page's own
 	// (missing folder, missing files); the validator adds arti's.
 	function buildRequest() {
+		if (requestFile) return buildFromRequestFile();
 		var errors = [];
 		var tmpl = {};
 		try { tmpl = parseTemplate(); } catch (e) { errors.push(e.message); }
@@ -358,9 +435,52 @@
 			req[section] = Object.assign({}, req[section], { redo_training: true });
 		}
 
-		var yaml = '# ' + templateName + ' request for ' + (req.dataset_name || '?') + ', from run.arti2.workers.dev\n' +
+		var yaml = '# ' + templateName + ' request for ' + (req.dataset_name || '?') + ', from ' + location.host + '\n' +
 			jsyaml.dump(req, { lineWidth: -1, noRefs: true });
 		return { request: req, yaml: yaml, errors: errors, steps: hasSteps(tmpl) };
+	}
+
+	// buildFromRequestFile is buildRequest for a dropped request file: the file's request, with the
+	// signed-in user and the edited fields.
+	function buildFromRequestFile() {
+		var errors = [];
+		var req = JSON.parse(JSON.stringify(requestFile.obj));
+		var iso = $('languageIso').value.trim().toLowerCase();
+		if (!/^[a-z]{3}$/.test(iso)) errors.push('Language ISO must be 3 letters.');
+		var notifyOk = listField($('notifyOk').value);
+		var notifyErr = listField($('notifyErr').value);
+		if (notifyOk.length === 0) errors.push('Notify OK is empty.');
+		if (notifyErr.length === 0) errors.push('Notify error is empty.');
+		req.username = me.username;
+		req.language_iso = iso;
+		req.notify_ok = notifyOk;
+		req.notify_err = notifyErr;
+		var section = trainingSection(req);
+		if (section) {
+			if ($('redoTraining').checked) {
+				req[section] = Object.assign({}, req[section], { redo_training: true });
+			} else if (req[section].redo_training) {
+				req[section] = Object.assign({}, req[section], { redo_training: false });
+			}
+		}
+		var yaml = '# request for ' + (req.dataset_name || '?') + ' from ' + requestFile.name + ', from ' + location.host + '\n' +
+			jsyaml.dump(req, { lineWidth: -1, noRefs: true });
+		return { request: req, yaml: yaml, errors: errors, steps: hasSteps(req) };
+	}
+
+	// downloadRequest saves the request as shown in Request YAML to the browser's downloads.
+	function downloadRequest() {
+		var built = buildRequest();
+		var base = requestFile ? requestFile.name.replace(/\.ya?ml$/i, '') :
+			(built.request.dataset_name || 'request') + '_' + (templateName.replace(/\.ya?ml$/i, '') || 'request');
+		var url = URL.createObjectURL(new Blob([built.yaml], { type: 'application/x-yaml' }));
+		var a = document.createElement('a');
+		a.href = url;
+		a.download = base + '.yaml';
+		document.body.appendChild(a);
+		a.click();
+		a.remove();
+		setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
 	}
 
 	function updatePreview() {
@@ -392,6 +512,18 @@
 			return Promise.resolve(null);
 		}
 		setProgress('Checking…');
+		if (requestFile) {
+			return wasmReady.then(function () {
+				var result = window.ValidateRequest(JSON.stringify(built.request));
+				setProgress('');
+				var errors = (result && result.errors) || [];
+				if (errors.length) {
+					showMessage('err', 'arti found ' + errors.length + ' problem' + (errors.length === 1 ? '' : 's') + ' in the request:', errors);
+					return null;
+				}
+				return built;
+			});
+		}
 		var textFiles = folder.text && !(built.request.text_data && built.request.text_data.no_text) ? folder.text.files : [];
 		var audioNames = folder.audio ? folder.audio.files.map(function (f) { return f.path; }) : [];
 		return wasmReady.then(function () {
@@ -482,6 +614,8 @@
 		['checkButton', 'runButton', 'existing', 'template', 'platform', 'languageIso', 'notifyOk', 'notifyErr'].forEach(function (id) {
 			$(id).disabled = on;
 		});
+		['requestButton', 'downloadButton'].forEach(function (id) { $(id).disabled = on; });
+		if (!on && requestFile) $('template').disabled = true;
 		if (on) $('redoTraining').disabled = true; else updateTemplateState();
 	}
 
@@ -489,7 +623,8 @@
 		if (busy) return;
 		setBusy(true);
 		var built = null;
-		var existing = folder && folder.source === 'existing';
+		var fromRequest = Boolean(requestFile);
+		var existing = fromRequest || (folder && folder.source === 'existing');
 		check().then(function (b) {
 			built = b;
 			if (!built) return null;
@@ -519,10 +654,12 @@
 					method: 'POST', headers: { 'content-type': 'application/json' },
 					body: JSON.stringify({ platform: platform, yaml: built.yaml }),
 				}).then(function (result) {
-					showMessage('ok', (existing ? 'Started the run on arti-input/' + folder.root + '/ on ' :
+					var box = showMessage('ok', (fromRequest ? 'Started the run of ' + requestFile.name + ' on ' :
+						existing ? 'Started the run on arti-input/' + folder.root + '/ on ' :
 						'Uploaded ' + folder.files.length + ' files and started the run on ') +
 						(result.platform === 'modal' ? 'Modal' : 'RunPod') + ' (id ' + result.id + '). ' +
 						'Notify OK and Notify error will hear when it ends.');
+					addLogLinks(box, result);
 				});
 			});
 		}).catch(function (err) {
@@ -531,6 +668,31 @@
 			setProgress('');
 			setBusy(false);
 		});
+	}
+
+	// addLogLinks adds where to follow the run's log to the message about the submit: the platform's
+	// log page and, for Modal, a command that streams the log in any terminal.
+	function addLogLinks(box, result) {
+		var logs = result && result.logs;
+		if (!logs || typeof logs.url !== 'string' || logs.url.indexOf('https://') !== 0) return;
+		var line = document.createElement('div');
+		line.className = 'logs';
+		line.appendChild(document.createTextNode('Follow the log on '));
+		var a = document.createElement('a');
+		a.href = logs.url;
+		a.target = '_blank';
+		a.rel = 'noopener';
+		a.textContent = (result.platform === 'modal' ? 'Modal' : 'RunPod') + "'s page";
+		line.appendChild(a);
+		if (result.platform === 'runpod') line.appendChild(document.createTextNode(' (find job ' + result.id + ' under Requests)'));
+		if (typeof logs.command === 'string' && logs.command) {
+			line.appendChild(document.createTextNode(', or in a terminal with '));
+			var code = document.createElement('code');
+			code.textContent = logs.command;
+			line.appendChild(code);
+		}
+		line.appendChild(document.createTextNode('.'));
+		box.appendChild(line);
 	}
 
 	// ---- wiring ----
@@ -559,6 +721,14 @@
 			e.preventDefault();
 			dz.classList.remove('over');
 			if (busy) return;
+			var yamlFile = droppedYAML(e.dataTransfer);
+			if (yamlFile) {
+				yamlFile.text().then(function (text) { setRequestFile(yamlFile.name, text); }).catch(function (err) {
+					clearMessages();
+					showMessage('err', 'Cannot read ' + yamlFile.name + ': ' + err.message);
+				});
+				return;
+			}
 			$('folderSummary').textContent = 'Reading the folder…';
 			filesFromDrop(e.dataTransfer).then(function (files) { setFolder(files, 'upload'); }).catch(function (err) {
 				clearMessages();
@@ -580,13 +750,24 @@
 			setBusy(true);
 			check().then(function (built) {
 				if (!built) return;
-				var existing = folder.source === 'existing';
+				var existing = Boolean(requestFile) || folder.source === 'existing';
 				showMessage('ok', 'No problems found. ' + (existing ? (built.steps ? 'Ready to run.' : 'This template has no processing steps to run.') :
 					(built.steps ? 'Ready to upload and run.' : 'Ready to upload.')));
 			}).catch(function (err) { showMessage('err', err.message); })
 				.then(function () { setProgress(''); setBusy(false); });
 		});
 		$('runButton').addEventListener('click', run);
+		$('downloadButton').addEventListener('click', downloadRequest);
+		$('requestButton').addEventListener('click', function () { if (!busy) $('requestInput').click(); });
+		$('requestInput').addEventListener('change', function () {
+			var file = this.files[0];
+			this.value = '';
+			if (!file) return;
+			file.text().then(function (text) { setRequestFile(file.name, text); }).catch(function (err) {
+				clearMessages();
+				showMessage('err', 'Cannot read ' + file.name + ': ' + err.message);
+			});
+		});
 		$('existing').addEventListener('change', function () { chooseExisting(this.value); });
 
 		wasmReady.catch(function (err) { showMessage('err', 'The validator did not load: ' + err.message); });

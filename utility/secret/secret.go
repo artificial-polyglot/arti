@@ -54,12 +54,15 @@ const (
 	ModalTokenID       = "MODAL_TOKEN_ID"     // used by cmd/dispatch/modal/run_modal.sh
 	ModalTokenSecret   = "MODAL_TOKEN_SECRET" // used by cmd/dispatch/modal/run_modal.sh
 	DockerHubToken     = "DOCKERHUB_TOKEN"
+	ModalKey           = "MODAL_KEY"    // Proxy key use to submit jobs to modal.com
+	ModalSecret        = "MODAL_SECRET" // Proxy key use to submit jobs to modal.com
 )
 
 // Names lists every secret above.  The arti_secret command gives out only these.
 var Names = []string{S3AccessKeyID, S3SecretAccessKey, S3Region, S3EndpointURL,
 	NtfyAPIToken, SMTPSenderEmail, SMTPHostName, SMTPHostPort, SMTPPassword,
-	FCBHDBPKey, RunPodAPIKey, CloudFlareAPIToken, ModalTokenID, ModalTokenSecret, DockerHubToken}
+	FCBHDBPKey, RunPodAPIKey, CloudFlareAPIToken, ModalTokenID, ModalTokenSecret, DockerHubToken,
+	ModalKey, ModalSecret}
 
 var (
 	mu    sync.Mutex

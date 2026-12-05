@@ -33,6 +33,9 @@
   .msg.ok { background: var(--ok-bg); border-color: var(--ok-line); color: var(--ok-text); }
   .msg.info { background: var(--card); border-color: var(--line); }
   .msg ul { margin: 6px 0 0; padding-left: 20px; }
+  .msg .logs { margin-top: 6px; }
+  .msg a { color: inherit; font-weight: 600; }
+  .msg code { font-size: 12px; padding: 1px 5px; border-radius: 4px; background: var(--card); color: var(--text); }
   #dropzone { border: 2px dashed var(--line); border-radius: 10px; padding: 26px 16px; text-align: center; color: var(--muted); cursor: pointer; }
   #dropzone.over { border-color: var(--accent); color: var(--text); }
   #dropzone strong { color: var(--text); }
@@ -79,12 +82,18 @@
     <h2>1. Audio and text</h2>
     <div id="dropzone" tabindex="0">
       <strong>Drop the dataset's folder here</strong><br>
-      or click to choose it. The folder is uploaded to arti-input with the same structure.
+      or click to choose it. The folder is uploaded to arti-input with the same structure.<br>
+      Or drop a request YAML file to run it on data already in arti-input.
     </div>
     <input type="file" id="folderInput" webkitdirectory multiple hidden>
+    <input type="file" id="requestInput" accept=".yaml,.yml" hidden>
     <div class="existing">
       <label for="existing">Or run a dataset already in arti-input</label>
       <select id="existing"><option value="">Loading…</option></select>
+    </div>
+    <div class="existing">
+      <label for="requestButton">Or run a request file on data already in arti-input</label>
+      <button id="requestButton" type="button">Choose a request file</button>
     </div>
     <div id="folderSummary"></div>
   </section>
@@ -124,6 +133,7 @@
     <div class="actions">
       <button id="checkButton">Check</button>
       <button id="runButton" class="primary">Upload and run</button>
+      <button id="downloadButton" type="button">Download request</button>
       <span id="progress"></span>
     </div>
     <details id="yamlDetails" style="margin-top:12px">

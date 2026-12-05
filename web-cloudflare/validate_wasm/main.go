@@ -39,6 +39,20 @@ func validateAll(this js.Value, args []js.Value) (result any) {
 	return errorsResult(validate.ValidateAllWASM(requestJSON, audioNames, textFiles))
 }
 
+// ValidateRequest(requestJSON), for a request file dropped on the runner page to run on data
+// already in arti-input: returns {errors: string[]} for the request alone, checking no files.
+func validateRequest(this js.Value, args []js.Value) (result any) {
+	defer func() {
+		if r := recover(); r != nil {
+			result = errorsResult([]string{fmt.Sprint("validation failed: ", r)})
+		}
+	}()
+	if len(args) != 1 || args[0].Type() != js.TypeString {
+		return errorsResult([]string{"ValidateRequest(requestJSON) was called with the wrong arguments"})
+	}
+	return errorsResult(validate.ValidateRequestWASM([]byte(args[0].String())))
+}
+
 func isArray(v js.Value) bool {
 	return js.Global().Get("Array").Call("isArray", v).Bool()
 }
@@ -53,5 +67,6 @@ func errorsResult(errs []string) js.Value {
 
 func main() {
 	js.Global().Set("ValidateAll", js.FuncOf(validateAll))
+	js.Global().Set("ValidateRequest", js.FuncOf(validateRequest))
 	select {}
 }

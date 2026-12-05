@@ -131,8 +131,9 @@ Runs can then be started with `cmd/dispatch/runpod/run_request.py` or from the r
    cmd/dispatch/modal/modal_deploy.sh vX.Y.Z
    ```
 
-3. Create a **Modal proxy auth token**.  Its key and secret become the run Worker's `MODAL_KEY`
-   and `MODAL_SECRET` (section 8).
+3. Create a **Modal proxy auth token**, and turn it on for the environment the app is deployed in
+   (normally `main`); until then Modal rejects it as invalid credentials.  Its key and secret
+   become the run Worker's `MODAL_KEY` and `MODAL_SECRET` (section 8).
 
 Runs can also be started from the command line with `cmd/dispatch/modal/run_modal.sh`.  See
 `cmd/dispatch/modal/README.md`.

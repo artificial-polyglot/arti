@@ -337,3 +337,27 @@ func TestValidateAllWASM(t *testing.T) {
 		t.Errorf("expected one JSON error, got %v", errs)
 	}
 }
+
+// TestValidateRequestWASM checks a request with no files, as the runner page does for a dropped
+// request file: the request's own errors are found, and missing files are not one of them.
+func TestValidateRequestWASM(t *testing.T) {
+	good, err := json.Marshal(validRequest())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if errs := ValidateRequestWASM(good); len(errs) > 0 {
+		t.Errorf("expected no error, got:\n%s", strings.Join(errs, "\n"))
+	}
+	bad := validRequest()
+	bad.Username = ""
+	badJSON, err := json.Marshal(bad)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if errs := ValidateRequestWASM(badJSON); !containsError(errs, "username: is empty") {
+		t.Errorf("expected an empty username error, got:\n%s", strings.Join(errs, "\n"))
+	}
+	if errs := ValidateRequestWASM([]byte(`{"dataset_name": "X", "whisper": true}`)); len(errs) != 1 || !strings.Contains(errs[0], "whisper") {
+		t.Errorf("expected one unknown field error, got %v", errs)
+	}
+}
