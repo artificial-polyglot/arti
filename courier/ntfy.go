@@ -2,6 +2,7 @@ package courier
 
 import (
 	"context"
+	"io"
 	"mime"
 	"net/http"
 	"net/url"
@@ -67,9 +68,17 @@ func SendNtfy(ctx context.Context, topic string, success bool, message string, s
 	}
 	nftyAPIToken := secret.Get(secret.NtfyAPIToken)
 	req.Header.Set("Authorization", "Bearer "+nftyAPIToken)
-	_, err = http.DefaultClient.Do(req)
+	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		return log.Error(ctx, 500, err, "Error posting ntfy message.")
+	}
+	defer resp.Body.Close()
+	// ntfy answers a rejected message (bad token, attachment too large) with an HTTP error, not
+	// a transport error, so the status is checked to put the rejection in the log.
+	if resp.StatusCode != http.StatusOK {
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 500))
+		return log.ErrorNoErr(ctx, resp.StatusCode, "ntfy rejected the message to", topic+":",
+			resp.Status, strings.TrimSpace(string(body)))
 	}
 	return nil
 }
