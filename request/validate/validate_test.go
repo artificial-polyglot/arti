@@ -47,6 +47,17 @@ func TestValidTraining(t *testing.T) {
 	}
 }
 
+// TestValidChapterAlign: timestamps chapter_align with the trained model it aligns with.
+func TestValidChapterAlign(t *testing.T) {
+	req := validRequest()
+	req.Timestamps.MMSAlign = false
+	req.Timestamps.ChapterAlign = true
+	req.Training2.ModelBase = "facebook/mms-1b"
+	if errs := validateRequest(&req); len(errs) > 0 {
+		t.Fatal(strings.Join(errs, "\n"))
+	}
+}
+
 // TestValidateErrors makes one change to a valid request and expects one error containing want.
 func TestValidateErrors(t *testing.T) {
 	tests := []struct {
@@ -70,6 +81,20 @@ func TestValidateErrors(t *testing.T) {
 		{"two audio sources", func(r *request.Request) { r.AudioData.File = "/audio/*.mp3" }, "Only 1 source field can be set on AudioData"},
 		{"two text sources", func(r *request.Request) { r.TextData.AWSS3 = "s3://bucket/text" }, "Only 1 source field can be set on TextData"},
 		{"two timestamp sources", func(r *request.Request) { r.Timestamps.MMSFAVerse = true }, "Only 1 source field can be set on Timestamps"},
+		{"chapter_align and mms_align", func(r *request.Request) {
+			r.Timestamps.ChapterAlign = true
+			r.Training2.ModelBase = "facebook/mms-1b"
+		}, "Only 1 source field can be set on Timestamps"},
+		{"chapter_align without model_base", func(r *request.Request) {
+			r.Timestamps.MMSAlign = false
+			r.Timestamps.ChapterAlign = true
+		}, "chapter_align requires training2 model_base"},
+		{"chapter_align with redo_training", func(r *request.Request) {
+			r.Timestamps.MMSAlign = false
+			r.Timestamps.ChapterAlign = true
+			r.Training2.ModelBase = "facebook/mms-1b"
+			r.Training2.RedoTraining = true
+		}, "cannot be used with training2 redo_training"},
 		{"two speech_to_text", func(r *request.Request) { r.SpeechToText.MMS = true }, "Only 1 source field can be set on SpeechToText"},
 		{"qa_align_phrases without qa_align", func(r *request.Request) {
 			r.SpeechToText.QAAlign = false
