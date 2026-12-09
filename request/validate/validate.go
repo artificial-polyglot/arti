@@ -157,6 +157,9 @@ func (r *RequestValidator) checkTimestamps(req *request.Timestamps) {
 	if req.MMSAlign {
 		count += 1
 	}
+	if req.ChapterAlign {
+		count += 1
+	}
 	if count == 0 {
 		req.NoTimestamps = true
 	} else if count > 1 {

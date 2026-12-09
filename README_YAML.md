@@ -294,6 +294,7 @@ timestamps:
   bible_brain: yes             # Use Bible Brain timestamps (not recommended - last verse has no ending timestamp)
   mms_fa_verse: yes            # Compute timestamps using MMS forced alignment
   mms_align: yes               # Second method for computing timestamps with word/verse scores
+  chapter_align: yes           # Verse timestamps by aligning whole chapters with the trained model (training2 model_base)
   no_timestamps: yes           # If timestamps are not needed
 ```
 
@@ -302,6 +303,8 @@ timestamps:
 **Note:** Multiple timestamp options cannot be specified - the system will return a validation error if more than one is selected.
 
 **Note:** `mms_align` automatically sets `detail.words: yes` as a prerequisite (see [Processing Detail](#processing-detail) section).
+
+**Note:** `chapter_align` aligns each chapter's text to its audio in one piece, with the model that `training2` has already trained for the language (`model_base`), not the base MMS model.  It writes verse timestamps only, which `speech_to_text: qa_align` then uses; it writes no word timestamps, so it cannot prepare a dataset for training, and it cannot be used with `redo_training`.  It is meant for audio, such as OBT, aligned with a related language's model.
 
 ### Audio Proofing
 

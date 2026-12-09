@@ -404,6 +404,11 @@ func (m *MMSAlign) summarizeByVerse(chapter [][]db.Audio) []db.Audio {
 // from the midpoint of the gap before it to the midpoint of the gap after it, the first verse
 // from 0, and the last verse to the end of the file, which the caller sets.
 func (m *MMSAlign) padVerses(parts []db.Audio) []db.Audio {
+	return PadVerses(parts)
+}
+
+// PadVerses is padVerses, for cmd/delineation/chapter_align, which pads its verses by the same rule.
+func PadVerses(parts []db.Audio) []db.Audio {
 	speech := make([]db.Audio, len(parts))
 	copy(speech, parts)
 	for i := range parts {

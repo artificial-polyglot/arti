@@ -20,9 +20,16 @@ func (r *RequestValidator) Depend(req request.Request) {
 			r.add(`Timestamps are requested, but there is no text`)
 		}
 	}
-	if req.Timestamps.MMSFAVerse || req.Timestamps.MMSAlign {
+	if req.Timestamps.MMSFAVerse || req.Timestamps.MMSAlign || req.Timestamps.ChapterAlign {
 		if req.TextData.NoText {
 			r.add(`Timestamp estimation requested, but there is no text data`)
+		}
+	}
+	// chapter_align aligns with a model that training2 has already trained.  Timestamps come
+	// before training in a run, so a run that also trains aligns with the existing model.
+	if req.Timestamps.ChapterAlign {
+		if req.Training2.ModelBase == `` {
+			r.add(`timestamps chapter_align requires training2 model_base, the trained model it aligns with`)
 		}
 	}
 	if !req.SpeechToText.NoSpeechToText {

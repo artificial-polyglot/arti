@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/artificial-polyglot/arti/cmd/delineation/chapter_align"
 	"github.com/artificial-polyglot/arti/cmd/delineation/mms_align"
 	"github.com/artificial-polyglot/arti/cmd/output/compare_rpt"
 	"github.com/artificial-polyglot/arti/cmd/output/proofing_rpt"
@@ -501,6 +502,12 @@ func (c *Controller) timestamps(audioFiles []generic.InputFile) *log.Status {
 	} else if c.req.Timestamps.MMSAlign {
 		var ts mms_align.MMSAlign
 		ts = mms_align.NewMMSAlign(c.ctx, c.database, c.ident.LanguageISO, c.req.AltLanguage)
+		status = ts.ProcessFiles(audioFiles)
+		if status != nil {
+			return status
+		}
+	} else if c.req.Timestamps.ChapterAlign {
+		ts := chapter_align.NewChapterAlign(c.ctx, c.database, c.ident.LanguageISO, c.req.Training2.ModelBase)
 		status = ts.ProcessFiles(audioFiles)
 		if status != nil {
 			return status

@@ -237,6 +237,7 @@ type Timestamps struct {
 	BibleBrain   bool `yaml:"bible_brain,omitempty" json:"bible_brain,omitempty"`
 	MMSFAVerse   bool `yaml:"mms_fa_verse,omitempty" json:"mms_fa_verse,omitempty"`
 	MMSAlign     bool `yaml:"mms_align,omitempty" json:"mms_align,omitempty"`
+	ChapterAlign bool `yaml:"chapter_align,omitempty" json:"chapter_align,omitempty"` // forced alignment of whole chapters with the trained model
 	NoTimestamps bool `yaml:"no_timestamps,omitempty" json:"no_timestamps,omitempty"`
 }
 
