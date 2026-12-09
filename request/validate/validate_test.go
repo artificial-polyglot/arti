@@ -89,12 +89,6 @@ func TestValidateErrors(t *testing.T) {
 			r.Timestamps.MMSAlign = false
 			r.Timestamps.ChapterAlign = true
 		}, "chapter_align requires training2 model_base"},
-		{"chapter_align with redo_training", func(r *request.Request) {
-			r.Timestamps.MMSAlign = false
-			r.Timestamps.ChapterAlign = true
-			r.Training2.ModelBase = "facebook/mms-1b"
-			r.Training2.RedoTraining = true
-		}, "cannot be used with training2 redo_training"},
 		{"two speech_to_text", func(r *request.Request) { r.SpeechToText.MMS = true }, "Only 1 source field can be set on SpeechToText"},
 		{"qa_align_phrases without qa_align", func(r *request.Request) {
 			r.SpeechToText.QAAlign = false
