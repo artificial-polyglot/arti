@@ -14,10 +14,12 @@
 //   GET    /api/folder?prefix=<dir>  {count}: objects already in arti-input under <dir>/
 //   POST   /api/folder/delete        {prefix} deletes every object in arti-input under <prefix>/
 //   PUT    /api/upload?key=<key>     the body becomes arti-input/<key>
-//   POST   /api/submit               {platform: "runpod"|"modal", yaml} starts the run: {platform, id, logs}
+//   POST   /api/submit               {platform: "runpod"|"runpod_pod"|"modal", yaml} starts the run:
+//                                     {platform, id, logs}
 //
 // Secrets (wrangler secret put NAME -c runner.toml), never sent to the page:
 //   RUNPOD_API_KEY  a RunPod key with job access to api.runpod.ai (no management rights needed)
+//   RUNPOD_POD_KEY  a RunPod key with pods:write and serverless read, for runpod_pod
 //   MODAL_KEY       a Modal proxy auth token's key (Modal-Key header)
 //   MODAL_SECRET    the same token's secret (Modal-Secret header)
 
@@ -32,6 +34,17 @@ const MODAL_SUBMIT_URL = "https://gary-griswold--arti-submit.us-east.modal.run";
 const RUNPOD_LOG_URL = `https://console.runpod.io/serverless/user/endpoint/${RUNPOD_ENDPOINT}`;
 const MODAL_LOG_URL = "https://modal.com/apps/gary-griswold/main/deployed/arti";
 const MODAL_LOG_COMMAND = "modal app logs arti";
+
+// runpod_pod runs the job on a pod of its own, at the lower pod rate.  The pod takes its image,
+// registry credential and environment (RunPod secret references) from the serverless endpoint, so
+// runpod_set_image.sh sets the image for both.  Docker/handler.py sees ARTI_REQUEST_YAML, runs the
+// one job and terminates the pod, with ARTI_POD_KEY: a RunPod secret holding a key with pods:write.
+const RUNPOD_API = "https://api.runpod.io/v2";
+const POD_GPU = "NVIDIA RTX PRO 6000 Blackwell Server Edition";
+const POD_MIN_CUDA = "12.8"; // the image's torch is the cu128 build
+const POD_DISK_GB = 128;
+const POD_KEY_SECRET = "{{ RUNPOD_SECRET_ARTI_POD_KEY }}";
+const POD_LOG_URL = "https://console.runpod.io/pods";
 
 const APP_NAME = "/app/arti2";
 const TIMEOUT_MINUTES = 1000; // RunPod's handler.py stops a run after 60 minutes unless told otherwise
@@ -165,6 +178,7 @@ async function route(request, env, url, email) {
     const yaml = body && typeof body.yaml === "string" ? body.yaml : "";
     if (yaml.trim() === "") return json({ error: "the request is empty" }, 400);
     if (body.platform === "runpod") return submitRunPod(env, yaml, email);
+    if (body.platform === "runpod_pod") return submitRunPodPod(env, yaml, email);
     if (body.platform === "modal") return submitModal(env, yaml, email);
     return json({ error: "unknown platform " + body.platform }, 400);
   }
@@ -188,6 +202,47 @@ async function submitRunPod(env, yaml, email) {
   if (!id) return json({ error: "RunPod gave no job id: " + text.slice(0, 500) }, 502);
   console.log("submitted to RunPod", id, "for", email);
   return json({ platform: "runpod", id, logs: { url: RUNPOD_LOG_URL } });
+}
+
+async function submitRunPodPod(env, yaml, email) {
+  if (!env.RUNPOD_POD_KEY) return json({ error: "RUNPOD_POD_KEY is not set on the runner Worker" }, 500);
+  const auth = { authorization: "Bearer " + env.RUNPOD_POD_KEY };
+  const epResp = await fetch(`${RUNPOD_API}/serverless/${RUNPOD_ENDPOINT}`, { headers: auth });
+  const epText = await epResp.text();
+  if (!epResp.ok) return json({ error: `RunPod did not give the endpoint's settings (${epResp.status}): ${epText.slice(0, 500)}` }, 502);
+  const endpoint = JSON.parse(epText);
+  if (!endpoint.image) return json({ error: "the RunPod endpoint has no image" }, 502);
+
+  const pod = {
+    name: "arti-" + email.split("@")[0] + "-" + new Date().toISOString().slice(0, 16).replace(/[-:T]/g, ""),
+    image: endpoint.image,
+    gpu: { id: POD_GPU, count: 1, minCudaVersion: POD_MIN_CUDA },
+    disk: POD_DISK_GB,
+    env: {
+      ...(endpoint.env || {}),
+      ARTI_POD_KEY: POD_KEY_SECRET,
+      ARTI_REQUEST_YAML: yaml,
+      ARTI_APP_NAME: APP_NAME,
+      ARTI_TIMEOUT_MINUTES: String(TIMEOUT_MINUTES),
+    },
+  };
+  if (endpoint.registry) pod.registry = endpoint.registry;
+  const resp = await fetch(`${RUNPOD_API}/pods`, {
+    method: "POST",
+    headers: { "content-type": "application/json", ...auth },
+    body: JSON.stringify(pod),
+  });
+  const text = await resp.text();
+  if (!resp.ok) return json({ error: `RunPod did not create the pod (${resp.status}): ${text.slice(0, 500)}` }, 502);
+  let id = "";
+  try { id = JSON.parse(text).id || ""; } catch (e) { /* reported below */ }
+  if (!id) {
+    // 202: queued until a GPU is free; the pod's id is not known yet.
+    if (resp.status === 202) return json({ platform: "runpod_pod", id: "queued", logs: { url: POD_LOG_URL } });
+    return json({ error: "RunPod gave no pod id: " + text.slice(0, 500) }, 502);
+  }
+  console.log("started RunPod pod", id, "with", endpoint.image, "for", email);
+  return json({ platform: "runpod_pod", id, logs: { url: POD_LOG_URL } });
 }
 
 async function submitModal(env, yaml, email) {

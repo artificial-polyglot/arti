@@ -657,7 +657,7 @@
 					var box = showMessage('ok', (fromRequest ? 'Started the run of ' + requestFile.name + ' on ' :
 						existing ? 'Started the run on arti-input/' + folder.root + '/ on ' :
 						'Uploaded ' + folder.files.length + ' files and started the run on ') +
-						(result.platform === 'modal' ? 'Modal' : 'RunPod') + ' (id ' + result.id + '). ' +
+						platformName(result.platform) + ' (id ' + result.id + '). ' +
 						'Notify OK and Notify error will hear when it ends.');
 					addLogLinks(box, result);
 				});
@@ -668,6 +668,10 @@
 			setProgress('');
 			setBusy(false);
 		});
+	}
+
+	function platformName(platform) {
+		return platform === 'modal' ? 'Modal' : platform === 'runpod_pod' ? 'RunPod pod' : 'RunPod';
 	}
 
 	// addLogLinks adds where to follow the run's log to the message about the submit: the platform's
@@ -682,9 +686,10 @@
 		a.href = logs.url;
 		a.target = '_blank';
 		a.rel = 'noopener';
-		a.textContent = (result.platform === 'modal' ? 'Modal' : 'RunPod') + "'s page";
+		a.textContent = platformName(result.platform) + "'s page";
 		line.appendChild(a);
 		if (result.platform === 'runpod') line.appendChild(document.createTextNode(' (find job ' + result.id + ' under Requests)'));
+		if (result.platform === 'runpod_pod') line.appendChild(document.createTextNode(' (pod ' + result.id + ', its Logs tab; it terminates itself when the run ends)'));
 		if (typeof logs.command === 'string' && logs.command) {
 			line.appendChild(document.createTextNode(', or in a terminal with '));
 			var code = document.createElement('code');

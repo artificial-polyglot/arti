@@ -40,7 +40,8 @@ RunPod or Modal.
 - `runner.toml` - Worker config: the `public/` assets, and R2 bindings `ARTI_INPUT` and
   `ARTI_MODELS`.
 - `runner.js` - the Worker's `/api/*`: who is signed in, templates, folder check and delete,
-  upload, submit.  `RUNPOD_ENDPOINT` and `MODAL_SUBMIT_URL` are the two run destinations.
+  upload, submit.  `RUNPOD_ENDPOINT` and `MODAL_SUBMIT_URL` are the run destinations; RunPod pod
+  creates a pod per run (`POD_GPU`, `POD_DISK_GB`) from the endpoint's image and environment.
 - `public/index.html`, `public/runner_client.js` - the page.
 - `public/validate.wasm`, `public/wasm_exec.js` - built from `../validate_wasm` (see its README);
   `wasm_exec.js` is TinyGo's (`/usr/local/tinygo/targets/wasm_exec.js`) and must match the TinyGo
@@ -55,17 +56,22 @@ RunPod or Modal.
 
   ```
   wrangler secret put RUNPOD_API_KEY -c runner.toml   # a RunPod key with job access only
+  wrangler secret put RUNPOD_POD_KEY -c runner.toml   # a RunPod key with pods:write and serverless read
   wrangler secret put MODAL_KEY -c runner.toml        # a Modal proxy auth token (Settings, Proxy Auth Tokens)
   wrangler secret put MODAL_SECRET -c runner.toml
   ```
 
+- RunPod pod: in RunPod's Secrets, create `ARTI_POD_KEY` holding a key with pods:write.  The pod
+  gets it as `{{ RUNPOD_SECRET_ARTI_POD_KEY }}`, and `Docker/handler.py` uses it to terminate the
+  pod when the run ends.  If that fails, the pod waits, and is billed, until it is terminated in
+  the console.
 - Modal: deploy the app once with `cmd/dispatch/modal/modal_deploy.sh <tag>` and put the printed
   `submit` URL into `MODAL_SUBMIT_URL` in runner.js.
 
 ## Releasing a new arti image
 
 `Docker/build_image.sh`, then `cmd/dispatch/runpod/runpod_set_image.sh <tag>` for
-RunPod and `cmd/dispatch/modal/modal_deploy.sh <tag>` for Modal.
+RunPod (serverless and pods) and `cmd/dispatch/modal/modal_deploy.sh <tag>` for Modal.
 
 ## Local dev
 
