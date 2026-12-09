@@ -372,12 +372,14 @@ func ReadAudioErrorData(ctx context.Context, datasetName string, s3AudioPath str
 func SelectPrunedData(database db.DBAdapter) (map[int64]prunedVerse, *log.Status) {
 	ctx := database.Ctx
 	var result = make(map[int64]prunedVerse)
+	union, status := prunedUnion(database,
+		`SELECT script_id, 1 AS reason, COALESCE(min_fa_score, 0) AS min_fa_score FROM pruned_data`,
+		`SELECT script_id, 2 AS reason, 0 AS min_fa_score FROM pruned_silence`)
+	if status != nil || union == "" {
+		return result, status
+	}
 	query := `SELECT u.script_id, s.book_id, s.chapter_num, s.verse_str, u.reason, u.min_fa_score
-		FROM (
-    		SELECT script_id, 1 AS reason, COALESCE(min_fa_score, 0) AS min_fa_score FROM pruned_data
-    		UNION ALL
-    		SELECT script_id, 2, 0 FROM pruned_silence
-		) u
+		FROM (` + union + `) u
 		JOIN scripts s ON s.script_id = u.script_id
 		ORDER BY u.script_id, u.reason`
 	rows, err := database.DB.Query(query)
@@ -408,4 +410,23 @@ func SelectPrunedData(database db.DBAdapter) (map[int64]prunedVerse, *log.Status
 		return result, log.Error(ctx, 500, err, `Error at end of rows in SelectPrunedData`)
 	}
 	return result, nil
+}
+
+// prunedUnion joins with UNION ALL the selects from pruned_data and pruned_silence (in that order)
+// whose table exists.  Training creates them, so a run that did not train, e.g. one using an
+// existing model on a new database, has neither and returns "": nothing was pruned.
+func prunedUnion(database db.DBAdapter, fromPrunedData string, fromPrunedSilence string) (string, *log.Status) {
+	var parts []string
+	for _, p := range []struct{ table, query string }{{"pruned_data", fromPrunedData}, {"pruned_silence", fromPrunedSilence}} {
+		var count int
+		query := `SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = ?`
+		err := database.DB.QueryRow(query, p.table).Scan(&count)
+		if err != nil {
+			return "", log.Error(database.Ctx, 500, err, query)
+		}
+		if count > 0 {
+			parts = append(parts, p.query)
+		}
+	}
+	return strings.Join(parts, " UNION ALL "), nil
 }

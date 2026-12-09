@@ -256,7 +256,7 @@ def alignClip(sample, reference_text, log_probs, pred_ids):
                 blank=blank
             )
             token_boundaries = torchaudio.functional.merge_tokens(
-                frame_alignment[0], scores[0]
+                frame_alignment[0], scores[0], blank=blank
             )
             # Collect timestamps and fa_score
             for token in token_boundaries:

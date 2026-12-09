@@ -23,3 +23,6 @@
 /N2TTS*.html
 /N2TTS*.json
 xxxtobedeleted
+
+# Local accuracy-test results for proofing_rpt; not used by arti at run time
+cmd/output/proofing_rpt/accuracy_test

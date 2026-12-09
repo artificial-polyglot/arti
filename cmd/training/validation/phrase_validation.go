@@ -60,7 +60,14 @@ func SelectPhraseData(database db.DBAdapter) (phraseData, *log.Status) {
 	if status != nil {
 		return data, status
 	}
-	status = selectPairs(`SELECT phrase_id, 1 FROM pruned_data UNION ALL SELECT phrase_id, 2 FROM pruned_silence`,
+	union, status := prunedUnion(database, `SELECT phrase_id, 1 FROM pruned_data`, `SELECT phrase_id, 2 FROM pruned_silence`)
+	if status != nil {
+		return data, status
+	}
+	if union == "" {
+		union = `SELECT 0, 0 WHERE 0` // no pruning tables: no rows
+	}
+	status = selectPairs(union,
 		func(phraseId int64, reason int64) {
 			if _, found := data.pruned[phraseId]; found {
 				data.pruned[phraseId] = Both
