@@ -47,7 +47,7 @@ func TestVerseTimesNoAlignment(t *testing.T) {
 }
 
 // TestChapterAlign aligns the audio files of CHAPTER_ALIGN_DB, a database copy, after downloading
-// its audio files from R2, with the trained model of CHAPTER_ALIGN_LANG (training2 model_base
+// its audio files from R2, with the trained model of its dataset or CHAPTER_ALIGN_LANG (training2 model_base
 // facebook/mms-1b), and writes the verse timestamps into it.  It needs R2 access for the model.
 func TestChapterAlign(t *testing.T) {
 	path := os.Getenv("CHAPTER_ALIGN_DB")
@@ -82,7 +82,7 @@ func TestChapterAlign(t *testing.T) {
 			t.Fatal(status)
 		}
 	}
-	c := NewChapterAlign(ctx, conn, lang, "facebook/mms-1b")
+	c := NewChapterAlign(ctx, conn, conn.Project, lang, "facebook/mms-1b")
 	status = c.ProcessFiles(files)
 	if status != nil {
 		t.Fatal(status)

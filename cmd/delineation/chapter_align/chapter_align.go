@@ -22,10 +22,9 @@ import (
 	"github.com/artificial-polyglot/arti/db"
 	"github.com/artificial-polyglot/arti/generic"
 	log "github.com/artificial-polyglot/arti/logger"
-	"github.com/artificial-polyglot/arti/request"
 	"github.com/artificial-polyglot/arti/utility/fa"
 	"github.com/artificial-polyglot/arti/utility/ffmpeg"
-	"github.com/artificial-polyglot/arti/utility/s3_datastore"
+	"github.com/artificial-polyglot/arti/utility/model_store"
 	"github.com/artificial-polyglot/arti/utility/stdio_exec"
 )
 
@@ -61,34 +60,31 @@ type verse struct {
 }
 
 type ChapterAlign struct {
-	ctx       context.Context
-	conn      db.DBAdapter
-	lang      string
-	modelBase string
-	tempDir   string
-	py        *stdio_exec.StdioExec
+	ctx         context.Context
+	conn        db.DBAdapter
+	datasetName string
+	lang        string
+	modelBase   string
+	tempDir     string
+	py          *stdio_exec.StdioExec
 }
 
-func NewChapterAlign(ctx context.Context, conn db.DBAdapter, lang string, modelBase string) ChapterAlign {
-	return ChapterAlign{ctx: ctx, conn: conn, lang: lang, modelBase: modelBase}
+func NewChapterAlign(ctx context.Context, conn db.DBAdapter, datasetName string, lang string, modelBase string) ChapterAlign {
+	return ChapterAlign{ctx: ctx, conn: conn, datasetName: datasetName, lang: lang, modelBase: modelBase}
 }
 
 // ProcessFiles downloads the latest trained model, then aligns each chapter's audio file.
 func (c *ChapterAlign) ProcessFiles(files []generic.InputFile) *log.Status {
 	bucket := os.Getenv("FCBH_MODELS_BUCKET")
-	prefix, localDir := request.ModelS3PrefixAndPath(c.modelBase, c.lang)
-	client, status := s3_datastore.NewS3Client(c.ctx)
+	model, status := model_store.Download(c.ctx, bucket, c.modelBase, c.datasetName, c.lang)
 	if status != nil {
 		return status
 	}
-	status = client.DownloadLatestFileTree(bucket, prefix, localDir)
-	if status != nil {
-		return status
-	}
+	localDir := model.LocalDir
 	if _, err := os.Stat(filepath.Join(localDir, "config.json")); err != nil {
 		if matches, _ := filepath.Glob(filepath.Join(localDir, "adapter.*.safetensors")); len(matches) == 0 {
 			return log.ErrorNoErr(c.ctx, 400, "timestamps chapter_align needs a trained", c.modelBase,
-				"model for", c.lang, "and there is none in", prefix)
+				"model for", c.datasetName, "and there is none in", model.Prefix+"/"+model.Version)
 		}
 	}
 	var err error

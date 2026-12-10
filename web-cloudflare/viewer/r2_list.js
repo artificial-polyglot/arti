@@ -47,7 +47,8 @@ export function padRunNum(runNum) {
   return String(runNum).padStart(5, "0");
 }
 
-// arti-models: {model_type}/{lang_iso}/{run_num}/{various model files}
+// arti-models: {model_type}/{dataset_name}/{run_num}/{various model files}; older models use
+// {model_type}/{lang_iso}/... (the langIso field below holds either)
 // One row per distinct (model_type, lang_iso), tracking every run_num seen
 // (runs: {runNum: uploaded}) so the UI can switch between them; "uploaded"
 // defaults to whichever run is highest.

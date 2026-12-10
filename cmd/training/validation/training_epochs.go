@@ -10,6 +10,7 @@ import (
 
 	log "github.com/artificial-polyglot/arti/logger"
 	"github.com/artificial-polyglot/arti/request"
+	"github.com/artificial-polyglot/arti/utility/model_store"
 )
 
 // trainingInfo is the part of the trainer's training_info.json that the report shows.  It is in
@@ -62,7 +63,7 @@ func readTrainingTable(ctx context.Context, req request.Request) *trainingTable 
 	if req.Training2.ModelBase == "" {
 		return nil
 	}
-	_, dir := request.ModelS3PrefixAndPath(req.Training2.ModelBase, req.LanguageISO)
+	dir := model_store.LocalDir(req.Training2.ModelBase, req.DatasetName, req.LanguageISO)
 	path := filepath.Join(dir, "training_info.json")
 	content, err := os.ReadFile(path)
 	if err != nil {

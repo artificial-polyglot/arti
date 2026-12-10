@@ -34,6 +34,7 @@ import (
 	"github.com/artificial-polyglot/arti/request/decode"
 	"github.com/artificial-polyglot/arti/request/validate"
 	"github.com/artificial-polyglot/arti/timestamp"
+	"github.com/artificial-polyglot/arti/utility/model_store"
 )
 
 type OutputFiles struct {
@@ -229,7 +230,7 @@ func (c *Controller) processSteps() *log.Status {
 	if !c.req.Training2.NoTraining {
 		log.Info(c.ctx, "Train", c.ident.LanguageISO)
 		if c.req.Training2.NumEpochs != 0 {
-			trainer := wav2vec2.NewWav2Vec2Trainer(c.ctx, c.database, c.ident.LanguageISO, c.req.Training2)
+			trainer := wav2vec2.NewWav2Vec2Trainer(c.ctx, c.database, c.req.DatasetName, c.ident.LanguageISO, c.req.Training2)
 			if c.req.Training2.RedoTraining || !trainer.HasModel() {
 				trainStart := time.Now()
 				status = trainer.Train(audioFiles)
@@ -240,7 +241,7 @@ func (c *Controller) processSteps() *log.Status {
 				if status1 != nil {
 					return status1
 				}
-				prefix, path := request.ModelS3PrefixAndPath(c.req.Training2.ModelBase, c.req.LanguageISO)
+				prefix, path := model_store.DatasetModel(c.req.Training2.ModelBase, c.req.DatasetName)
 				yamlRequest, status2 := decode.Encode(c.ctx, "yaml", c.req)
 				if status2 != nil {
 					return status2
@@ -507,7 +508,7 @@ func (c *Controller) timestamps(audioFiles []generic.InputFile) *log.Status {
 			return status
 		}
 	} else if c.req.Timestamps.ChapterAlign {
-		ts := chapter_align.NewChapterAlign(c.ctx, c.database, c.ident.LanguageISO, c.req.Training2.ModelBase)
+		ts := chapter_align.NewChapterAlign(c.ctx, c.database, c.req.DatasetName, c.ident.LanguageISO, c.req.Training2.ModelBase)
 		status = ts.ProcessFiles(audioFiles)
 		if status != nil {
 			return status

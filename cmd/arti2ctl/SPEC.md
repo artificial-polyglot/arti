@@ -311,9 +311,10 @@ so anyone who guesses its name can read every job's message and its log attachme
 
 ### 9.6 Models
 
-Trained models are stored by language (`facebook-mms-1b/lbe/00018`).  With a shared models
-bucket, two customers working in the same language would load, and publish over, each other's
-models.  So each customer's trained models, and their run-page templates, go in that customer's
+Trained models are stored by dataset (`facebook-mms-1b/P2LBEBTI/00001`), so two datasets in one
+language no longer collide.  But dataset names are not unique between customers, and older
+models are still stored by language (`facebook-mms-1b/lbe/00018`).  With a shared models bucket,
+two customers could load, and publish over, each other's models.  So each customer's trained models, and their run-page templates, go in that customer's
 own models bucket.  Base models that every customer may use (open question 5) would go in a
 separate bucket of the operator's, which every customer's key can read but not write.
 

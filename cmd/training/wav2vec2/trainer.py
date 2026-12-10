@@ -207,7 +207,7 @@ PINNED_REVISIONS = {
 if len(sys.argv) < 14:
     usage = """Usage: python train_adapter.py {iso639-3} {databasePath} {audioDirectory} {modelBase}
                     {sampleType} {batchMB} {numEpochs} {learningRage} {warmupPct} {gradNormMax} {minAudioSec}
-                    {useBF16} {loggingSteps} [{gradAccum}]"""
+                    {useBF16} {loggingSteps} [{gradAccum} [{outputDir}]]"""
     print(usage, file=sys.stderr)
     sys.exit(1)
 targetLang = sys.argv[1]
@@ -224,6 +224,7 @@ minAudioSec = float(sys.argv[11])
 useBF16Arg = sys.argv[12].lower()
 loggingSteps = int(sys.argv[13])
 gradAccum = max(1, int(sys.argv[14])) if len(sys.argv) > 14 else 1
+outputDirArg = sys.argv[15] if len(sys.argv) > 15 else ""   # the dataset's model folder, from Go
 
 print("ModelBase", modelBase, "SampleType", sampleType, "BatchSizeMB", batchSizeMB, "NumEpochs", numEpochs, "learningRate", learningRate,
     "warmupPct", warmupPct, "gradNormMax", gradNormMax, "minAudioSec", minAudioSec, "useBF16", useBF16Arg, "gradAccum", gradAccum)
@@ -301,7 +302,7 @@ warmupSteps = int(epochUpdates * numEpochs * warmupPct / 100.0)
 print("warmupSteps", warmupSteps)
 
 modelName = modelBase.replace("/", "-")
-outputDir = os.path.join(os.getenv('FCBH_DATASET_DB'), modelName, targetLang)
+outputDir = outputDirArg or os.path.join(os.getenv('FCBH_DATASET_DB'), modelName, targetLang)
 checkpoints = CheckpointManager(modelName, targetLang, processor, isAdapter)
 stopper = EarlyStopper(numEpochs)
 lrPlan = LRPlan(warmupSteps, epochUpdates * numEpochs)

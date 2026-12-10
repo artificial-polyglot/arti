@@ -13,7 +13,7 @@ func Process(database db.DBAdapter, req request.Request) ([]db.Output, *log.Stat
 	if status != nil {
 		return output, status
 	}
-	trainer := NewWav2Vec2Trainer(ctx, database, req.LanguageISO, req.Training2)
+	trainer := NewWav2Vec2Trainer(ctx, database, req.DatasetName, req.LanguageISO, req.Training2)
 	err := trainer.Train(files)
 	if err != nil {
 		return output, log.Error(ctx, 500, err, "Error in Trainer2")
@@ -33,7 +33,7 @@ func TestNewWav2Vec2Trainer(t *testing.T) {
 		t.Fatal(status)
 	}
 	params := req.Training2{ModelBase: "wav2vec2ctc", BatchMB: 4, NumEpochs: 1, LearningRate: 1e-3, WarmupPct: 12, GradNormMax: 0.4, LoggingSteps: 2}
-	trainer := NewWav2Vec2Trainer(ctx, database, "tts", params)
+	trainer := NewWav2Vec2Trainer(ctx, database, "N2TTS", "tts", params)
 	err := trainer.Train(files)
 	if err != nil {
 		t.Fatal(err)

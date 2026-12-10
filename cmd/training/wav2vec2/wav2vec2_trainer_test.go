@@ -22,7 +22,7 @@ func TestNewWav2Vec2Trainer(t *testing.T) {
 	params := req.Training2{ModelBase: "aadel4/omniASR-W2V-300M", SampleType: "verse", BatchMB: 4, NumEpochs: 1,
 		LearningRate: 1e-4, WarmupPct: 8,
 		GradNormMax: 0.4, MinAudioSec: 0.5, LoggingSteps: 2}
-	trainer := NewWav2Vec2Trainer(ctx, database, "tts", params)
+	trainer := NewWav2Vec2Trainer(ctx, database, "N2TTS", "tts", params)
 	err := trainer.Train(files)
 	if err != nil {
 		t.Fatal(err)

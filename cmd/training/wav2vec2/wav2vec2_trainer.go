@@ -13,6 +13,7 @@ import (
 	log "github.com/artificial-polyglot/arti/logger"
 	req "github.com/artificial-polyglot/arti/request"
 	"github.com/artificial-polyglot/arti/utility/ffmpeg"
+	"github.com/artificial-polyglot/arti/utility/model_store"
 	"github.com/artificial-polyglot/arti/utility/s3_datastore"
 	"github.com/artificial-polyglot/arti/utility/stdio_exec"
 )
@@ -21,14 +22,17 @@ const stdDevOverMeanPruneSilence = 1.5
 const numVerses2SilencePrune = 400
 
 type Wav2Vec2Trainer struct {
-	ctx       context.Context
-	conn      db.DBAdapter
-	langISO   string
-	modelBase string
-	args      req.Training2
+	ctx         context.Context
+	conn        db.DBAdapter
+	datasetName string
+	langISO     string
+	modelBase   string
+	args        req.Training2
 }
 
-func NewWav2Vec2Trainer(ctx context.Context, conn db.DBAdapter, langISO string, train req.Training2) Wav2Vec2Trainer {
+// NewWav2Vec2Trainer trains a model for langISO, kept in the models bucket under datasetName.
+func NewWav2Vec2Trainer(ctx context.Context, conn db.DBAdapter, datasetName string, langISO string,
+	train req.Training2) Wav2Vec2Trainer {
 	var t Wav2Vec2Trainer
 	t.ctx = ctx
 	t.conn = conn
@@ -37,12 +41,15 @@ func NewWav2Vec2Trainer(ctx context.Context, conn db.DBAdapter, langISO string, 
 	fmt.Println("Ident: ", ident)
 	scripts, status := t.conn.SelectScripts()
 	fmt.Println("Status: ", status, "Len Scripts: ", len(scripts))
+	t.datasetName = datasetName
 	t.langISO = langISO
 	t.modelBase = train.ModelBase
 	t.args = train
 	return t
 }
 
+// HasModel reports whether this dataset already has a trained model: one in its own folder, or
+// one in its language folder that was trained on this dataset (see model_store.Find).
 func (t *Wav2Vec2Trainer) HasModel() bool {
 	client, status := s3_datastore.NewS3Client(t.ctx)
 	if status != nil {
@@ -50,13 +57,15 @@ func (t *Wav2Vec2Trainer) HasModel() bool {
 		return false
 	}
 	bucket := os.Getenv("FCBH_MODELS_BUCKET")
-	prefix, _ := req.ModelS3PrefixAndPath(t.modelBase, t.langISO)
-	has, status := client.HasModel(bucket, prefix)
+	model, found, status := model_store.Find(t.ctx, client, bucket, t.modelBase, t.datasetName, t.langISO)
 	if status != nil {
-		log.Warn(t.ctx, status, "Failed to check R2 for existing model", prefix)
+		log.Warn(t.ctx, status, "Failed to check R2 for existing model", t.datasetName)
 		return false
 	}
-	return has
+	if found {
+		log.Info(t.ctx, "Existing model", model.Prefix+"/"+model.Version, "is used; training is skipped")
+	}
+	return found
 }
 
 // VerifyTrained checks that Train really produced an adapter: the adapter file must exist, be
@@ -140,12 +149,19 @@ func (t *Wav2Vec2Trainer) Train(files []generic.InputFile) *log.Status {
 		strconv.FormatFloat(t.args.MinAudioSec, 'f', -1, 64),  // 11
 		strconv.FormatBool(t.args.UseBF16),                    // 12
 		strconv.Itoa(t.args.LoggingSteps),                     // 13
-		strconv.Itoa(max(1, t.args.GradAccum)))                // 14
+		strconv.Itoa(max(1, t.args.GradAccum)),                // 14
+		t.GetLocalDir())                                       // 15
 	return status
 }
 
+// GetLocalDir is the directory training writes the model to: the dataset's model folder.
+func (t *Wav2Vec2Trainer) GetLocalDir() string {
+	_, dir := model_store.DatasetModel(t.modelBase, t.datasetName)
+	return dir
+}
+
 func (t *Wav2Vec2Trainer) GetLocalTensorPath() string {
-	_, dir := req.ModelS3PrefixAndPath(t.modelBase, t.langISO)
+	dir := t.GetLocalDir()
 	if t.modelBase == "facebook/mms-1b-all" {
 		return filepath.Join(dir, "adapter."+t.langISO+".safetensors")
 	}

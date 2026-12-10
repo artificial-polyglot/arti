@@ -15,6 +15,7 @@ import (
 	"github.com/artificial-polyglot/arti/request"
 	"github.com/artificial-polyglot/arti/utility/ffmpeg"
 	"github.com/artificial-polyglot/arti/utility/lang_tree/search"
+	"github.com/artificial-polyglot/arti/utility/model_store"
 	"github.com/artificial-polyglot/arti/utility/s3_datastore"
 	"github.com/artificial-polyglot/arti/utility/stdio_exec"
 )
@@ -29,22 +30,24 @@ type FARequest struct {
 }
 
 type QAAlign struct {
-	ctx       context.Context
-	conn      db.DBAdapter
-	lang      string
-	sttLang   string
-	modelType string
-	testament request.Testament
-	phrases   bool // transcribe each verse in pieces cut at its phrases, see pieces.go
-	s3Client  s3_datastore.S3Client
-	mmsAsrPy  *stdio_exec.StdioExec
+	ctx         context.Context
+	conn        db.DBAdapter
+	datasetName string
+	lang        string
+	sttLang     string
+	modelType   string
+	testament   request.Testament
+	phrases     bool // transcribe each verse in pieces cut at its phrases, see pieces.go
+	s3Client    s3_datastore.S3Client
+	mmsAsrPy    *stdio_exec.StdioExec
 }
 
-func NewQAAlign(ctx context.Context, conn db.DBAdapter, lang string, sttLang string, modelType string,
-	testament request.Testament, phrases bool) QAAlign {
+func NewQAAlign(ctx context.Context, conn db.DBAdapter, datasetName string, lang string, sttLang string,
+	modelType string, testament request.Testament, phrases bool) QAAlign {
 	var a QAAlign
 	a.ctx = ctx
 	a.conn = conn
+	a.datasetName = datasetName
 	a.lang = lang
 	a.sttLang = sttLang
 	a.modelType = modelType // mms_adapters | wav2vec2ctc | mms
@@ -82,12 +85,21 @@ func (a *QAAlign) ProcessFiles() *log.Status {
 	}
 
 	bucket := os.Getenv("FCBH_MODELS_BUCKET")
-	prefix, localDir := request.ModelS3PrefixAndPath(a.modelType, a.lang)
 	a.s3Client, status = s3_datastore.NewS3Client(a.ctx)
 	if status != nil {
 		return status
 	}
-	status = a.s3Client.DownloadLatestFileTree(bucket, prefix, localDir)
+	var localDir string
+	if a.modelType == "mms_adapters" || a.modelType == "mms" {
+		// The legacy MMS adapters are kept by language only.
+		var prefix string
+		prefix, localDir = request.ModelS3PrefixAndPath(a.modelType, a.lang)
+		status = a.s3Client.DownloadLatestFileTree(bucket, prefix, localDir)
+	} else {
+		var model model_store.Model
+		model, status = model_store.Download(a.ctx, bucket, a.modelType, a.datasetName, a.lang)
+		localDir = model.LocalDir
+	}
 	if status != nil {
 		return status
 	}

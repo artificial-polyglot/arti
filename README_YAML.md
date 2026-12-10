@@ -304,7 +304,7 @@ timestamps:
 
 **Note:** `mms_align` automatically sets `detail.words: yes` as a prerequisite (see [Processing Detail](#processing-detail) section).
 
-**Note:** `chapter_align` aligns each chapter's text to its audio in one piece, with the model that `training2` has already trained for the language (`model_base`), not the base MMS model.  It writes verse timestamps only, which `speech_to_text: qa_align` then uses; it writes no word timestamps, so it cannot prepare a dataset for training, and it cannot be used with `redo_training`.  It is meant for audio, such as OBT, aligned with a related language's model.
+**Note:** `chapter_align` aligns each chapter's text to its audio in one piece, with the model that `training2` has already trained for this dataset (`model_base`), not the base MMS model.  It writes verse timestamps only, which `speech_to_text: qa_align` then uses; it writes no word timestamps.  It is meant for audio, such as OBT, aligned with a related language's model.
 
 ### Audio Proofing
 
