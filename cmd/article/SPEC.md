@@ -1,0 +1,586 @@
+# article: arti cle (command line executive)
+
+Configuration, deployment and customers.  The command is `article`.
+
+Status: draft for review (third version: written as inputs, process and outputs).  Nothing here
+is built yet.
+
+Today the names of the original author's accounts are written into the code: the RunPod endpoint
+id, the ntfy topic, the Modal URL, the Cloudflare subdomain and the bucket names.  Each deployment
+step is a separate script.  This spec moves every setting into YAML files, kept in git, and
+replaces the scripts with one tool, `article`.
+
+The spec has three parts:
+
+- **Inputs** (section 2): every field of the configuration files, every secret, and the resources
+  the operator creates by hand.
+- **Process** (section 3): what `article` and the Workers do beyond copying a value from an input
+  to an output: validation, lookups, generated files, checks at submission, and synchronization.
+- **Outputs** (section 4): every place an input value ends up, such as a KV key, a Worker's
+  `.toml`, a RunPod endpoint's environment or a job's input.
+
+Each input field names the outputs it goes to (O1 to O9), and each output names the input fields
+it comes from, so the two sections can be checked against each other.
+
+Design choices:
+
+- **Several customers.**  One organization may run arti as a service, where each customer has
+  their own buckets, GPU endpoint and FCBH DBP key, and can't reach another customer's data.
+- **One account per provider.**  One Cloudflare account, one RunPod account and one Modal
+  workspace serve every customer, all run by the operator.  Each customer has their own RunPod
+  endpoint and Modal environment within them (section 6).
+- **A possible move to AWS.**  The Workers might become Lambda functions, with S3 for storage.
+  The configuration is plain YAML, and what is Cloudflare-specific is kept in four small modules
+  (section 5).
+- **Configuration is read at run time from Workers KV.**  The Workers reach R2 through its S3 API,
+  with bucket names from KV, so a Worker's `.toml` holds no bucket names (O2).
+
+Out of scope: submitting jobs from the command line (users submit only through the run page);
+self-service sign-up, a customer admin site and billing; creating buckets, accounts and DNS
+automatically (the operator creates them, and `config check` verifies them); and the AWS version
+itself.
+
+## 1. Terms
+
+- **Operator**: the organization that runs arti.  It owns the Docker Hub repository, the
+  Cloudflare account and the build.  Today that is the original author.
+- **Customer**: one organization whose users run arti.  With one installation there is one
+  customer, called `dev`.
+- **Image**: one Docker image, the same for every customer.  It never contains customer values.
+- **Credential store**: the operator's secret store, read by `utility/secret`: the macOS Keychain
+  or Windows Credential Manager, with the environment taking precedence.
+- **Binding**: a Worker's handle on a Cloudflare resource (`env.ARTI_CONFIG`), fixed in its
+  `.toml` when it is deployed.
+
+## 2. Inputs
+
+### 2.1 Files
+
+```
+config/                       (this repository: the operator file and the dev customer)
+  operator.yaml
+  customers/
+    dev.yaml
+```
+
+Real customers' files are client information, and they may list users' email addresses.  They
+go in a private operations folder, given by `--config-dir` or `ARTI_CONFIG_DIR`, with the same
+layout.
+
+### 2.2 operator.yaml
+
+```yaml
+docker:
+  repository: garyngriswold/arti2
+  image: v0.1.160                      # the tag "image set" installs unless given one
+cloudflare:
+  account_id: 0123abcd...
+  kv_namespace_id: 89ab...             # the arti-config namespace
+  secrets_store_id: cdef...            # the account's Secrets Store
+storage:
+  endpoint: https://0123abcd....r2.cloudflarestorage.com   # S3 API endpoint; on AWS, empty
+  region: auto                                             # on AWS, e.g. us-west-2
+job:
+  app_name: /app/arti2                 # the program the container runs
+  timeout_minutes: 1000                # handler.py stops a run after this long
+pod:                                   # RunPod pods, the run page's "pod" choice
+  gpu: NVIDIA RTX PRO 6000 Blackwell Server Edition
+  min_cuda: "12.8"                     # the image's torch is the cu128 build
+  disk_gb: 128
+modal:
+  workspace: WORKSPACE                 # the operator's Modal workspace
+  gpu: RTX-PRO-6000
+  registry_secret: ""                  # a Modal secret with the Docker Hub login; empty while the repository is public
+ntfy:
+  build_topic: arti2-builds            # build messages only
+```
+
+| Field | Meaning | Outputs |
+|---|---|---|
+| `docker.repository` | Docker Hub repository of the image | O4 image, O5 `ARTI_IMAGE`, used by `build` |
+| `docker.image` | Image tag to install; `build` writes it | O4 image, O5 `ARTI_IMAGE` |
+| `cloudflare.account_id` | Cloudflare account | O2 `account_id`; used by every Cloudflare API call |
+| `cloudflare.kv_namespace_id` | The `arti-config` namespace | O2 KV binding; `config push` writes to it |
+| `cloudflare.secrets_store_id` | The Secrets Store | O2 secret bindings; `secrets push` writes to it |
+| `storage.endpoint` | S3 API endpoint of R2 (or S3) | O1 `operator`; O4 and O5 `S3_ENDPOINT_URL` |
+| `storage.region` | S3 region | O1 `operator`; O4 and O5 `S3_REGION` |
+| `job.app_name` | Program the container runs | O1 `operator`; O6 `appName`, `ARTI_APP_NAME` |
+| `job.timeout_minutes` | Run time limit | O1 `operator`; O6 `timeout_minutes`, `ARTI_TIMEOUT_MINUTES` |
+| `pod.gpu`, `pod.min_cuda`, `pod.disk_gb` | The pod the run page creates | O1 `operator`; O6 pod request |
+| `modal.workspace` | The Modal workspace | O1 `operator`; O9 log link; `image set` |
+| `modal.gpu` | Modal GPU type | O5 `ARTI_MODAL_GPU` |
+| `modal.registry_secret` | Modal secret with the Docker Hub login | O5 `ARTI_REGISTRY_SECRET` |
+| `ntfy.build_topic` | Topic for build messages | used by `build` only |
+
+### 2.3 customers/\<customer\>.yaml
+
+```yaml
+customer: dev                          # must match the file name
+hostnames: [run.arti2.workers.dev, view.arti2.workers.dev]
+access:                                # who may sign in; any one rule admits a person
+  emails: [reviewer1@example.org]
+  email_domains: []                    # e.g. [example.org]: anyone with an address there
+  idp_groups: []                       # groups in the customer's own identity provider
+buckets:
+  input:  arti-input
+  output: arti-output
+  models: arti-models
+platforms: [runpod, pod, modal]        # what the run page offers
+runpod:
+  endpoint: gb0sb7j7fauouy             # this customer's endpoint in the operator's account
+modal:
+  environment: main                    # this customer's environment in the operator's workspace
+  submit_url: https://WORKSPACE--arti-submit.modal.run
+```
+
+| Field | Meaning | Outputs |
+|---|---|---|
+| `customer` | The customer's name, and the prefix of their secrets | O1 key names; O4 secret names; O6 pod names; O7 group name |
+| `hostnames` | The run and view pages' hostnames | O1 `host:` keys; O2 routes; O7 application domains |
+| `access.emails`, `access.email_domains`, `access.idp_groups` | Who may sign in | O7 group rules |
+| `buckets.input`, `.output`, `.models` | The customer's three buckets | O1 `customer:`; O6 `settings` |
+| `platforms` | `runpod` (serverless), `pod`, `modal` | O1 `customer:`; O9 the page's choices |
+| `runpod.endpoint` | The customer's serverless endpoint; pods copy its image and environment | O1 `customer:`; O9 log link; `image set` |
+| `modal.environment` | The customer's Modal environment (`dev` uses `main`, the default) | O1 `customer:`; O9 log link; `image set` |
+| `modal.submit_url` | The deployed app's submit URL | O1 `customer:` |
+
+Notifications have no per-customer settings.  Recipients come from each request's `notify_ok`
+and `notify_err` lists, which the customer's run-page templates provide.  Every job sends email
+through the operator's one SMTP account, and ntfy messages through the operator's one ntfy token
+(section 6).
+
+### 2.4 Secrets
+
+Secrets are inputs too, but only their names are in the files.  Their values are in the
+credential store, set with `article secret set`.  A customer's secrets are named with the
+customer as a prefix (`acme/FCBH_DBP_KEY`).  Only the FCBH DBP key is per customer: people inside
+FCBH have a more privileged key than people outside, and there may be more than two.  Every other
+secret is the operator's, one for all customers.
+
+| Secret | Owner | Outputs |
+|---|---|---|
+| `DOCKERHUB_TOKEN` | operator | used by `build` only |
+| `CLOUDFLARE_API_TOKEN` | operator | used by `config push`, `secrets push`, `access push`, `workers deploy` |
+| `NTFY_API_TOKEN` | operator | O4, O5 (job messages); used by `build` (build messages) |
+| `SMTP_PASSWORD`, `SMTP_SENDER_EMAIL`, `SMTP_HOST_NAME`, `SMTP_HOST_PORT` | operator | O4, O5: one email account sends every job's notifications and output |
+| `AUDIO_SIGN_SECRET` | operator | O3 (the view Worker's signed links) |
+| `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | operator | O3, O4, O5: one R2 key for every customer's buckets (section 6) |
+| `REGISTRY_USERNAME`, `REGISTRY_PASSWORD` | operator | O5 `dockerhub` secret, once the repository is private |
+| `RUNPOD_API_KEY` | operator | O3 (the run Worker submits serverless jobs); used by `image set` |
+| `RUNPOD_POD_KEY` | operator | O3 (the run Worker creates pods) |
+| `MODAL_PROXY_KEY`, `MODAL_PROXY_SECRET` | operator | O3 (the run Worker submits to Modal) |
+| `MODAL_TOKEN_ID`, `MODAL_TOKEN_SECRET` | operator | used by `image set` to deploy to Modal |
+| `<c>/FCBH_DBP_KEY` | customer | O4, O5: the customer's FCBH Digital Bible Platform key |
+
+### 2.5 Resources created by hand
+
+These need high-privilege credentials or a human decision, so the operator creates them once.
+`config check` verifies that each exists.
+
+- The `arti-config` KV namespace and the Secrets Store.
+- One R2 API token with object read and write on every customer's buckets (`S3_*`).
+- Per customer: the three buckets, added to that token's bucket list.
+- One RunPod account and one Modal workspace, with their API keys and tokens.
+- Per customer: a serverless endpoint in the RunPod account, and an environment in the Modal
+  workspace (`modal environment create <c>`).
+- Per customer: hostnames on a domain the operator owns, with DNS and certificates (open
+  question 1).  The `dev` customer may keep its workers.dev hostnames.
+- One SMTP account, and an ntfy.sh account for the token.
+- Per customer: an FCBH DBP key of the right privilege.
+
+## 3. Process
+
+Most values are copied unchanged from an input to an output.  This section covers everything
+else.
+
+### 3.1 Validation (`config check`, and the start of every push)
+
+- Files are read with strict YAML decoding (`KnownFields(true)`, as request files are), so a
+  misspelt field is an error.
+- `customer` matches the file name.
+- No hostname or bucket appears in two customers' files.
+- Every name in `platforms` has its section: `runpod` and `pod` need `runpod.endpoint`; `modal`
+  needs `modal.environment` and `modal.submit_url`.
+- No RunPod endpoint or Modal environment appears in two customers' files.
+- Every secret the files call for exists in the credential store, checked without printing it.
+- The resources in section 2.5 exist, and the image tag is on Docker Hub.
+- **Drift**: each output (O1 to O7) is compared with what the files would produce, and every
+  difference is reported.  `config check` changes nothing.
+
+### 3.2 Secret names
+
+A secret named `NAME` for customer `c` is looked up as `c/NAME`.  For `dev` only, the lookup
+falls back to the unprefixed `NAME`, so today's Keychain entries keep working.  `article`
+never prints a secret value.
+
+### 3.3 Customer lookup by hostname
+
+A Worker serving a request finds its customer from the request's hostname: KV `host:<hostname>`
+gives the customer's name, and `customer:<name>` gives the record.  Records are cached in the
+Worker for one minute, so a push takes effect within a minute without a redeploy.
+
+`config push` writes one `host:` key per entry in `hostnames`.  With one customer, both Workers'
+workers.dev hostnames map to `dev`.
+
+### 3.4 Generating the Workers' .toml files (`workers deploy`)
+
+`runner.toml` and `viewer.toml` are generated, then deployed with `wrangler deploy`.  They are
+not edited by hand; each starts with a "generated by article" line.
+
+- **Routes**: one custom-domain route per hostname, gathered from every customer's file (the run
+  page's hostnames for `runner.toml`, the view page's for `viewer.toml`).  `workers_dev` and
+  `preview_urls` are false, so every address goes through a customer's Access application.  The
+  exception is `dev` while it still uses workers.dev hostnames.
+- **Secrets**: one binding for each secret the Worker uses.  All of them are the operator's, so
+  they don't change when a customer is added.  The routes do, so adding a customer means
+  regenerating and redeploying the Workers, as well as `config push`.
+
+### 3.5 Access synchronization (`access push`)
+
+For each customer, `article` creates or updates, through Cloudflare's API:
+
+- an **Access group**, `<customer>-users`, whose rules are the customer's `access` emails, email
+  domains and identity-provider groups;
+- one **Access application** covering the customer's `hostnames`, whose only policy allows that
+  group.
+
+The operator is added to every group.  A person in two customers' groups can reach both.
+Adding a user is then "edit the file, `access push`", with no redeploy.  The Cloudflare token
+needs "Access: Apps and Policies, edit".
+
+### 3.6 Installing an image (`image set`)
+
+- Checks that the tag is on Docker Hub.
+- **RunPod**: writes the customer's container secrets as RunPod secrets named `<c>_NAME`, then
+  sets the customer's endpoint's image and environment (O4).  Workers already
+  started keep their old image, so `image set` sets the endpoint's maximum and minimum workers to
+  0, waits until RunPod reports none, and restores them, as `runpod_set_image.sh` does.  If a job
+  is running, it leaves the workers alone and says so.
+- **Modal**: updates the `arti` secret in the customer's environment, then deploys the app there
+  with the image tag (`modal deploy --env <environment>`, O5).
+  The first deploy prints the submit URL, which the operator puts in `modal.submit_url`.
+
+### 3.7 Building (`build vX.Y.Z`)
+
+Builds and pushes the image, as `Docker/build_image.sh` does, posts a message to
+`ntfy.build_topic`, and writes the tag to `docker.image` in `operator.yaml`.
+
+### 3.8 Checks when a run is submitted (run Worker)
+
+Before submitting, the run Worker:
+
+- refuses a platform not in the customer's `platforms`;
+- refuses a request whose `s3://` paths name a real bucket rather than `Input`, `Output` or
+  `Models` (section 3.9);
+- sets the job's bucket names from the customer record (O6), ignoring any in the request.
+
+These checks give a clear message before a run starts.  arti makes the same bucket check when it
+reads the request (section 3.9).
+
+### 3.9 Bucket names in requests
+
+A request never names a real bucket.  Every `s3://` path in it (`audio_data`, `text_data`,
+`database` and any other) starts with one of three bucket words, the names the viewer's tabs
+already use:
+
+| In the request | arti reads it from | Set from |
+|---|---|---|
+| `s3://Input/MyFolder/audio/*.mp3` | `FCBH_DATASET_IN_BUCKET` | `buckets.input` |
+| `s3://Output/...` | `FCBH_DATASET_IO_BUCKET` | `buckets.output` |
+| `s3://Models/...` | `FCBH_MODELS_BUCKET` | `buckets.models` |
+
+- arti replaces the word with the job's bucket name once, when it reads the request, before
+  validation and before any download.
+- Any other bucket in an `s3://` path is an error, so a request can't reach another customer's
+  data, or any bucket the job wasn't given.  S3 and R2 bucket names are lower case, so a
+  capitalized word can never be mistaken for a real bucket.
+- Writes are unaffected: arti already writes only to the job's output and models buckets.
+- The run page's upload check writes `s3://Input/...` into the request for a dropped folder,
+  instead of the `s3://arti-input/` it writes today (`input/precheck/validate.go`).
+- Requests and templates hold no customer values, so one request runs unchanged for any
+  customer, and on AWS.
+- The validation in `validate.wasm` and the controller accepts the three words and refuses other
+  bucket names, so the run page reports the error before upload.
+
+Existing requests that name `arti-input`, `arti-output` or `arti-models` are accepted during
+phase 1 if the name equals the job's own bucket for that word.  Once the saved requests and
+templates are converted, that allowance is removed.
+
+### 3.10 Bucket names in the container
+
+`Docker/handler.py`, and the `run` function in `arti_modal.py`, set `FCBH_DATASET_IN_BUCKET`,
+`FCBH_DATASET_IO_BUCKET` and `FCBH_MODELS_BUCKET` from the job's `settings` before starting the
+program.  They accept only those three names; any other key is an error, so a job's input can't
+change anything else about the container.  The Dockerfile no longer sets them, so a job without
+settings fails at once instead of writing to a default bucket.
+
+Secrets never travel in a job's input, because RunPod keeps each job's input and shows it in its
+console and API.
+
+### 3.11 Pods
+
+For the `pod` platform, the run Worker reads the customer's serverless endpoint and creates a pod
+with the endpoint's image, registry and environment, plus the job's own variables (O6).  So a
+pod runs the same image, with the same secrets, as the customer's serverless jobs.  A pod has no
+job input, so the bucket names go in its environment directly.  When the run ends, `handler.py`
+terminates the pod with `RUNPOD_API_KEY`, the pod-scoped key RunPod sets in every pod.
+
+### 3.12 Storage from the Workers
+
+The Workers reach R2 through its S3 API, signing requests (SigV4) with the
+operator's `S3_*` key from Secrets Store, at `storage.endpoint`.  Listing returns XML, which is parsed
+into the shape the R2 binding returned.  Audio streams through the Worker with the browser's
+`Range` header, so seeking still works.  Signed links (`sig`, `exp`) are checked by the view
+Worker as now.
+
+## 4. Outputs
+
+### O1. Workers KV, namespace `arti-config`
+
+Written by `config push`; read by every Worker at run time (section 3.3).
+
+| Key | Value | From |
+|---|---|---|
+| `operator` | `storage`, `job` and `pod` sections, `modal.workspace` | operator.yaml |
+| `customer:<c>` | `buckets`, `platforms`, `runpod.endpoint`, `modal.environment`, `modal.submit_url` | customers/\<c\>.yaml |
+| `host:<hostname>` | the customer's name | `hostnames` |
+
+### O2. The Workers' .toml files
+
+Generated by `workers deploy` (section 3.4).
+
+| File | Contents | From |
+|---|---|---|
+| `runner.toml` | name `run`, `account_id`, assets, one KV binding `ARTI_CONFIG`, routes, Secrets Store bindings for `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `RUNPOD_API_KEY`, `RUNPOD_POD_KEY`, `MODAL_PROXY_KEY`, `MODAL_PROXY_SECRET` | `cloudflare.*`, `hostnames`, secret names |
+| `viewer.toml` | name `view`, `account_id`, one KV binding `ARTI_CONFIG`, routes, Secrets Store bindings for `AUDIO_SIGN_SECRET`, `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY` | `cloudflare.*`, `hostnames`, secret names |
+
+Neither file has R2 bindings or bucket names.
+
+### O3. Cloudflare Secrets Store
+
+Written by `secrets push`, from the credential store.  Every Worker secret is the operator's.
+
+| Secret | Read by |
+|---|---|
+| `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | both Workers |
+| `RUNPOD_API_KEY`, `RUNPOD_POD_KEY` | the run Worker |
+| `MODAL_PROXY_KEY`, `MODAL_PROXY_SECRET` | the run Worker |
+| `AUDIO_SIGN_SECRET` | the view Worker |
+
+### O4. RunPod, the customer's endpoint
+
+Written by `image set` (open question 2).  The endpoint's environment refers to RunPod secrets
+(`{{ RUNPOD_SECRET_<name> }}`) rather than holding values, so the values are visible only in
+RunPod's Secrets page.
+
+| Where | Value | From |
+|---|---|---|
+| RunPod secrets | `S3_*`, `NTFY_API_TOKEN`, `SMTP_*`, shared by every endpoint | the operator's secrets |
+| | `<c>_FCBH_DBP_KEY` | `<c>/FCBH_DBP_KEY` |
+| Endpoint image | `<repository>:<image>` | `docker.repository`, `docker.image` |
+| Endpoint environment | `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `NTFY_API_TOKEN` | references to the shared secrets |
+| | `S3_ENDPOINT_URL`, `S3_REGION` | `storage.endpoint`, `storage.region` |
+| | `SMTP_PASSWORD`, `SMTP_SENDER_EMAIL`, `SMTP_HOST_NAME`, `SMTP_HOST_PORT` | references to the shared secrets |
+| | `FCBH_DBP_KEY` | a reference to `<c>_FCBH_DBP_KEY` |
+
+### O5. Modal, the customer's environment
+
+Written by `image set`.  Modal keeps secrets and apps per environment, so each customer's
+environment has its own `arti` secret and `arti` app.
+
+| Where | Value | From |
+|---|---|---|
+| Secret `arti` | the same variables as O4's endpoint environment, with their values | as O4 |
+| Secret `dockerhub` | `REGISTRY_USERNAME`, `REGISTRY_PASSWORD` | operator secrets, once the repository is private |
+| App `arti`, at deploy | `ARTI_IMAGE` | `docker.repository`, `docker.image` |
+| | `ARTI_MODAL_GPU` | `modal.gpu` |
+| | `ARTI_REGISTRY_SECRET` | `modal.registry_secret` |
+
+### O6. Each job
+
+Built by the run Worker for each run, from KV.
+
+| Platform | Value | From |
+|---|---|---|
+| RunPod serverless and Modal: the job input | `request_yaml` | the user's request |
+| | `appName`, `timeout_minutes` | `job.app_name`, `job.timeout_minutes` |
+| | `settings.FCBH_DATASET_IN_BUCKET`, `settings.FCBH_DATASET_IO_BUCKET`, `settings.FCBH_MODELS_BUCKET` | `buckets.input`, `.output`, `.models` |
+| Pod: the pod request | `name`: `arti-<c>-<user>-<time>`, so usage reports show the customer | `customer`, the user's email |
+| | `gpu`, `minCudaVersion`, `disk` | `pod.gpu`, `pod.min_cuda`, `pod.disk_gb` |
+| | `env`: the endpoint's environment, plus `ARTI_REQUEST_YAML`, `ARTI_APP_NAME`, `ARTI_TIMEOUT_MINUTES`, and the three bucket variables | O4, `job.*`, `buckets.*` |
+
+### O7. Cloudflare Access
+
+Written by `access push` (section 3.5).
+
+| Object | Contents | From |
+|---|---|---|
+| Group `<c>-users` | include rules: emails, email domains, identity-provider groups, and the operator | `access.*` |
+| Application `<c>` | domains: the customer's hostnames; policy: allow `<c>-users` | `hostnames` |
+
+### O8. The image and the Dockerfile
+
+| Where | Value | From |
+|---|---|---|
+| Docker Hub | `<repository>:<tag>` | `build vX.Y.Z` |
+| `operator.yaml` | `docker.image` | `build` writes it back |
+| `Docker/Dockerfile` | no bucket names: the three `FCBH_*_BUCKET` lines are removed | (section 3.10) |
+
+### O9. The run page
+
+Served by the run Worker's `/api/me`, from KV.
+
+| Value | From |
+|---|---|
+| The platforms offered | `platforms` |
+| RunPod log link | `runpod.endpoint` |
+| Modal log link | `modal.workspace`, `modal.environment` |
+
+### Values removed from the code
+
+Once the outputs above are in place, these literals are deleted:
+
+| File | Literal | Replaced by |
+|---|---|---|
+| `web-cloudflare/runner/runner.js` | `RUNPOD_ENDPOINT`, `MODAL_SUBMIT_URL`, `RUNPOD_LOG_URL`, `MODAL_LOG_URL`, `POD_GPU`, `POD_MIN_CUDA`, `POD_DISK_GB`, `APP_NAME`, `TIMEOUT_MINUTES` | O1 |
+| `web-cloudflare/viewer/viewer.js` | `BUCKET_NAMES` | O1 |
+| `web-cloudflare/*/*.toml` | R2 bindings and bucket names | O2 |
+| `Docker/Dockerfile` | `FCBH_DATASET_IN_BUCKET`, `FCBH_DATASET_IO_BUCKET`, `FCBH_MODELS_BUCKET` | O6 |
+| `cmd/dispatch/runpod/runpod_set_image.sh`, `cmd/dispatch/modal/modal_deploy.sh`, `Docker/build_image.sh` | endpoint id, repository name | `image set`, `build` (the scripts are deleted) |
+| `cmd/dispatch/runpod/runpod.go`, `run_request.py` | `https://ntfy.sh/arti2` | retired with command-line submission |
+| `input/precheck/validate.go` | `artiInputBucket = "s3://arti-input/"` | `s3://Input/` (section 3.9) |
+| `README_YAML.md`, saved requests, run-page templates | `s3://` paths with real bucket names | `s3://Input/`, `s3://Output/`, `s3://Models/` |
+
+## 5. Moving to AWS
+
+The design keeps this possible without promising it.  The inputs don't change; the process and
+outputs change as follows.
+
+| Piece | Cloudflare | AWS |
+|---|---|---|
+| Page logic | Workers | Lambda functions (Node), unchanged apart from the entry point |
+| Entry point | `export default { fetch }` | An adapter turning a function-URL or API Gateway event into a `Request`, and the `Response` back |
+| O1, read by `config.js` | Workers KV | SSM Parameter Store, or DynamoDB |
+| O3, read by `secrets.js` | Secrets Store | AWS Secrets Manager |
+| `storage.js` | R2 through the S3 API | S3 through the same API: change `storage.endpoint` and `storage.region` |
+| O7, read by `identity.js` | Cloudflare Access header | The identity header from an ALB with OIDC, or Cognito |
+| O2 | wrangler `.toml` | Lambda configuration (a SAM or Terraform file, generated the same way) |
+| Static pages | Workers assets | S3 and CloudFront |
+| O4, O5 | RunPod, Modal | Unchanged; or AWS Batch job definitions if the GPUs move too |
+
+The four modules (`config.js`, `secrets.js`, `storage.js`, `identity.js`) live in
+`web-cloudflare/shared/`, and every Worker imports them.  Everything else in arti already works
+with S3; `utility/s3_datastore` needs only to fall back to the default AWS credential chain (an
+IAM role) when no S3 key is set.
+
+## 6. Customer isolation
+
+One customer must never see or change another customer's data, even through a bug in arti.  So
+the separation rests, where it can, on credentials and rules that the providers enforce.  The
+bucket words in requests (section 3.9) and the checks in section 3.8 add to them.
+
+| Layer | What separates customers | Enforced by | Output |
+|---|---|---|---|
+| People | Each customer's hostnames have their own Access application | Cloudflare Access | O7 |
+| Storage | A request can name only the job's own buckets; the Workers take buckets only from the customer record | arti (3.9), the Workers (3.3) | O1, O6 |
+| Jobs | Each customer has their own RunPod endpoint and Modal environment, with their own secrets and cached files | RunPod, Modal | O4, O5 |
+| Models | Each customer's trained models and templates are in their own models bucket | the customer record | `buckets.models` |
+
+All four are requirements for a second customer.  With only `dev`, none is needed yet.
+
+**Notifications are not isolated.**  ntfy.sh topics are public: anyone who knows or guesses a
+topic's name can read its messages.  So arti sends ntfy only the subject (`SUCCESS:` or
+`FAILED:` and the dataset name) and the message, never the log or output files.  A failure
+message still carries the error text, which can name files and paths.  Users are told this, and
+choose ntfy only for messages that may be public.  Email is the private choice, sent through the
+operator's one SMTP account to the addresses in the request, with the output files on success
+and the log on failure.  A self-hosted ntfy server, with
+reserved topics, is added only if a customer asks for it.
+
+Isolation is between customers, not from the operator, who administers every account.
+
+**One account per provider.**  Customers share one RunPod account and one Modal workspace, which
+only the operator signs in to.  Each customer's endpoint and environment keep their secrets and
+cached files apart, and usage reports give each endpoint's, pod's and app's costs for chargeback.
+What customers share is the account's GPU and worker limits, its spending limit and its console:
+one customer's large run can hold up another's.  A customer gets an account of their own only
+if they must pay RunPod or Modal directly, sign in to the console themselves, or have capacity
+guaranteed.  Their endpoint or environment then moves to that account, with its own keys, and
+the rest of this spec is unchanged.
+
+**One R2 key.**  Every customer's Workers and jobs use the operator's one R2 key, which reaches
+every customer's buckets.  So storage isolation rests on arti's code (section 3.9), not on R2.
+This is acceptable because only the operator signs in to RunPod and Modal, where copies of the
+key are kept.  If a customer is ever given an account of their own, or a bug in 3.9 is a concern, switch to one key per customer, limited to that customer's buckets:
+the secrets become `<c>/S3_*`, and nothing else in this spec changes.
+
+**Sharing models.**  Two groups, in one organization or in two, may agree to share a model.  That
+is expected to be rare, so there is no shared models bucket.  The operator copies the model's
+version folder (`facebook-mms-1b/P2LBEBTI/00003`, with its `arti_request.yaml`) into the other
+customer's models bucket, as the next version number there, under the dataset name that
+customer's requests use.  `model_store` then finds it as it finds a model trained in that
+bucket.  Alternatively the other customer retrains from the same source data and request.
+
+Serverless workers keep `/workspace` (cached models and data) between jobs.  Because an endpoint
+serves one customer, those files are only ever that customer's.  Pods are deleted after each job.
+
+A second customer doesn't need a second Cloudflare account.  One is needed only if a customer
+must run their own Access policies or pay Cloudflare directly.  Zero Trust plans count users
+across the whole organization (the free plan allows 50).
+
+## 7. article commands
+
+`article` is a Go program in `cmd/article`.  It runs `docker`, `wrangler` and `modal`, and
+calls the Cloudflare and RunPod APIs directly.  Commands that act on customers take
+`--customer NAME` (repeatable) or `--all`; with one customer, `dev` is the default.
+
+| Command | Process | Writes |
+|---|---|---|
+| `config check` | 3.1 | nothing |
+| `config push` | 3.1, 3.3 | O1 |
+| `config get PATH` | prints one non-secret value (`customer.dev.runpod.endpoint`), for scripts | nothing |
+| `secret set [--customer c] NAME` | prompts without echoing, stores in the credential store | 2.4 |
+| `secrets push` | 3.2 | O3 |
+| `access push` | 3.5 | O7 |
+| `workers deploy` | 3.4; rebuilds `validate.wasm` if its source changed | O2, deployed |
+| `build vX.Y.Z` | 3.7 | O8 |
+| `image set [vX.Y.Z]` | 3.6 | O4, O5 |
+| `status` | for each customer: the image on each platform, running jobs, page URLs | nothing |
+
+The routine flow is: edit the YAML, `config check` to see what would change, then the push that
+applies it.  Adding a user needs only `access push`; adding a customer needs `config push`,
+`secrets push`, `access push`, `workers deploy` and `image set`.
+
+## 8. Phases
+
+Each phase is usable on its own.  An old script stays until the command replacing it has run
+successfully once.
+
+**Phase 1: one installation, configuration in one place.**  The `dev` files; `config check`,
+`config push` and `config get`; the KV namespace; `web-cloudflare/shared/` and the Workers moved
+to KV and the S3 API (3.12); `settings` in the job input (3.10); the bucket words in
+requests (3.9).  Test that reports, audio playback, uploads and every platform's submission work
+as before.  After phase 1, someone
+installing arti from GitHub edits two YAML files and runs `config push`.
+
+**Phase 2: one tool.**  `secret set`, `secrets push`, `workers deploy`, `build`, `image set`,
+`status`; then delete the three scripts and the retired command-line submission.
+
+**Phase 3: several customers.**  Customer-prefixed secrets, customer hostnames, `access push`,
+and the isolation requirements of section 6.  Then add a second customer, `test2`, and check
+that:
+
+- a `test2` user is refused at `dev`'s hostnames, and the reverse;
+- neither Worker answers at a workers.dev or preview address;
+- a `test2` request naming any real bucket, `dev`'s included, is refused, both by the run page
+  and by arti;
+- a `test2` job gets `test2`'s FCBH DBP key, not `dev`'s;
+- a `test2` job can't read `dev`'s models.
+
+## 9. Open questions
+
+1. **Customer hostnames**: will the operator put the Workers on a domain it owns, so each customer
+   gets their own hostnames and Access application?  Without that, the Worker would have to map
+   each user's email to a customer, and isolation would depend only on the code.
+2. **RunPod's API**: confirm that it can create secrets and set an endpoint's environment
+   variables.  If not, `image set` checks them and the operator sets them in the console.
