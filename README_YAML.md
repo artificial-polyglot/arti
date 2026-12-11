@@ -50,6 +50,7 @@ timestamps:
 training2:
   model_base: facebook/mms-1b
   num_epochs: 16
+  warmup_pct: 20              # percent of num_epochs over which the learning rate rises from 0 (more than 0, at most 100)
   # grad_accum: 2             # optional: add the gradients of 2 batches before each update, so
   #                           # batch_mb: 2 trains like batch_mb: 4 in half the memory (for the Mac)
 

@@ -2,6 +2,7 @@ package validate
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/artificial-polyglot/arti/books"
@@ -188,6 +189,9 @@ func (r *RequestValidator) checkTraining2(req *request.Training2) {
 		}
 		if req.WarmupPct == 0.0 {
 			r.add("warmup_pct is required in Training2")
+		} else if req.WarmupPct < 0.0 || req.WarmupPct > 100.0 {
+			// The percent of num_epochs over which the learning rate rises from 0 (trainer.py).
+			r.add("warmup_pct in Training2 must be more than 0 and at most 100, it is " + strconv.FormatFloat(req.WarmupPct, 'g', -1, 64))
 		}
 		if req.GradNormMax == 0.0 {
 			r.add("grad_norm_max is required in Training2")

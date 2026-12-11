@@ -123,6 +123,14 @@ func TestValidateErrors(t *testing.T) {
 			r.Training2 = request.Training2{ModelBase: "facebook/mms-1b", FAPrunePct: 5.5, BatchMB: 4, NumEpochs: 32,
 				LearningRate: 9e-5, WarmupPct: 5, GradNormMax: 0.4, MinAudioSec: 1, LoggingSteps: 50}
 		}, "sample_type is required in Training2"},
+		{"training2 warmup_pct over 100", func(r *request.Request) {
+			r.Training2 = request.Training2{ModelBase: "facebook/mms-1b", SampleType: "verse", FAPrunePct: 5.5, BatchMB: 4,
+				NumEpochs: 32, LearningRate: 9e-5, WarmupPct: 120, GradNormMax: 0.4, MinAudioSec: 1, LoggingSteps: 50}
+		}, "warmup_pct in Training2 must be more than 0 and at most 100"},
+		{"training2 negative warmup_pct", func(r *request.Request) {
+			r.Training2 = request.Training2{ModelBase: "facebook/mms-1b", SampleType: "verse", FAPrunePct: 5.5, BatchMB: 4,
+				NumEpochs: 32, LearningRate: 9e-5, WarmupPct: -5, GradNormMax: 0.4, MinAudioSec: 1, LoggingSteps: 50}
+		}, "warmup_pct in Training2 must be more than 0 and at most 100"},
 		{"mms_adapter without learning_rate", func(r *request.Request) {
 			r.Training.MMSAdapter = request.MMSAdapter{BatchMB: 4, NumEpochs: 16, WarmupPct: 12, GradNormMax: 0.4}
 		}, "learning_rate is required in Training"},
