@@ -61,10 +61,9 @@ RunPod or Modal.
   wrangler secret put MODAL_SECRET -c runner.toml
   ```
 
-- RunPod pod: in RunPod's Secrets, create `ARTI_POD_KEY` holding a key with pods:write.  The pod
-  gets it as `{{ RUNPOD_SECRET_ARTI_POD_KEY }}`, and `Docker/handler.py` uses it to terminate the
-  pod when the run ends.  If that fails, the pod waits, and is billed, until it is terminated in
-  the console.
+- RunPod pod: no setup.  When the run ends, `Docker/handler.py` terminates the pod with
+  `RUNPOD_API_KEY`, the pod-scoped key RunPod sets in every pod.  If that fails, the pod waits,
+  and is billed, until it is terminated in the console.
 - Modal: deploy the app once with `cmd/dispatch/modal/modal_deploy.sh <tag>` and put the printed
   `submit` URL into `MODAL_SUBMIT_URL` in runner.js.
 

@@ -38,12 +38,11 @@ const MODAL_LOG_COMMAND = "modal app logs arti";
 // runpod_pod runs the job on a pod of its own, at the lower pod rate.  The pod takes its image,
 // registry credential and environment (RunPod secret references) from the serverless endpoint, so
 // runpod_set_image.sh sets the image for both.  Docker/handler.py sees ARTI_REQUEST_YAML, runs the
-// one job and terminates the pod, with ARTI_POD_KEY: a RunPod secret holding a key with pods:write.
+// one job and terminates the pod with RUNPOD_API_KEY, the pod-scoped key RunPod sets in every pod.
 const RUNPOD_API = "https://api.runpod.io/v2";
 const POD_GPU = "NVIDIA RTX PRO 6000 Blackwell Server Edition";
 const POD_MIN_CUDA = "12.8"; // the image's torch is the cu128 build
 const POD_DISK_GB = 128;
-const POD_KEY_SECRET = "{{ RUNPOD_SECRET_ARTI_POD_KEY }}";
 const POD_LOG_URL = "https://console.runpod.io/pods";
 
 const APP_NAME = "/app/arti2";
@@ -220,7 +219,6 @@ async function submitRunPodPod(env, yaml, email) {
     disk: POD_DISK_GB,
     env: {
       ...(endpoint.env || {}),
-      ARTI_POD_KEY: POD_KEY_SECRET,
       ARTI_REQUEST_YAML: yaml,
       ARTI_APP_NAME: APP_NAME,
       ARTI_TIMEOUT_MINUTES: String(TIMEOUT_MINUTES),

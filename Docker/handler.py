@@ -56,21 +56,19 @@ def run_pod_job():
 
 def terminate_pod():
     pod_id = os.environ.get("RUNPOD_POD_ID", "")
-    # ARTI_POD_KEY is a RunPod key with pods:write, from a RunPod secret; RUNPOD_API_KEY is the
-    # pod-scoped key RunPod sets in every pod, tried in case it may terminate its own pod.
-    keys = [(name, os.environ.get(name, "")) for name in ("ARTI_POD_KEY", "RUNPOD_API_KEY")]
-    for name, key in keys:
-        if not pod_id or not key:
-            continue
+    # RUNPOD_API_KEY is the pod-scoped key RunPod sets in every pod; it may terminate its own pod.
+    key = os.environ.get("RUNPOD_API_KEY", "")
+    terminated = False
+    if pod_id and key:
         req = urllib.request.Request(POD_API + pod_id, method="DELETE",
                                      headers={"Authorization": "Bearer " + key})
         try:
             with urllib.request.urlopen(req, timeout=60) as resp:
-                print("terminating pod", pod_id, "with", name, "status", resp.status, flush=True)
-                break
+                print("terminating pod", pod_id, "status", resp.status, flush=True)
+                terminated = True
         except Exception as err:
-            print("could not terminate pod", pod_id, "with", name + ":", err, flush=True)
-    else:
+            print("could not terminate pod", pod_id + ":", err, flush=True)
+    if not terminated:
         print("the pod was not terminated; terminate", pod_id or "it", "in the RunPod console", flush=True)
     # Wait for the termination (or for someone to do it) rather than exit and be restarted.
     while True:
