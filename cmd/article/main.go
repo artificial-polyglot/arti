@@ -1,0 +1,89 @@
+// article (arti cle: command line executive) configures and deploys arti from the YAML files in
+// the private arti_config repository.  See SPEC.md in this folder.  Stage 1 has:
+//
+//	article [--config-dir DIR] config check
+//	article secret set [--customer NAME] SECRET
+//	article [--config-dir DIR] [--dirty] build vX.Y.Z
+//
+// Flags may come before or after the command.
+package main
+
+import (
+	"errors"
+	"flag"
+	"fmt"
+	"os"
+	"strings"
+
+	"github.com/artificial-polyglot/arti/cmd/article/config"
+)
+
+const usage = `usage:
+  article [--config-dir DIR] config check
+  article secret set [--customer NAME] SECRET
+  article [--config-dir DIR] [--dirty] build vX.Y.Z
+
+--config-dir  the arti_config folder (default $ARTI_CONFIG_DIR, else arti_config beside the arti checkout)
+--dirty       run even if arti_config has uncommitted changes
+--customer    store a customer's secret (NAME/SECRET); only FCBH_DBP_KEY is per customer`
+
+type options struct {
+	configDir string
+	dirty     bool
+	customer  string
+}
+
+func main() {
+	if err := run(os.Args[1:]); err != nil {
+		fmt.Fprintln(os.Stderr, "article:", err)
+		os.Exit(1)
+	}
+}
+
+func run(args []string) error {
+	var opt options
+	flags := flag.NewFlagSet("article", flag.ContinueOnError)
+	flags.Usage = func() { fmt.Fprintln(os.Stderr, usage) }
+	flags.StringVar(&opt.configDir, "config-dir", "", "")
+	flags.BoolVar(&opt.dirty, "dirty", false, "")
+	flags.StringVar(&opt.customer, "customer", "", "")
+	words, err := parseInterspersed(flags, args)
+	if err != nil {
+		return err
+	}
+	command := strings.Join(words[:min(2, len(words))], " ")
+	switch {
+	case command == "config check" && len(words) == 2:
+		return configCheck(opt)
+	case command == "secret set" && len(words) == 3:
+		return secretSet(opt, words[2])
+	case len(words) == 2 && words[0] == "build":
+		return build(opt, words[1])
+	}
+	flags.Usage()
+	return errors.New("unknown command: " + strings.Join(words, " "))
+}
+
+// parseInterspersed lets flags appear anywhere among the command words.
+func parseInterspersed(flags *flag.FlagSet, args []string) ([]string, error) {
+	var words []string
+	for {
+		if err := flags.Parse(args); err != nil {
+			return nil, err
+		}
+		args = flags.Args()
+		if len(args) == 0 {
+			return words, nil
+		}
+		words = append(words, args[0])
+		args = args[1:]
+	}
+}
+
+func loadConfig(opt options) (*config.Config, error) {
+	dir, err := config.FindDir(opt.configDir)
+	if err != nil {
+		return nil, err
+	}
+	return config.Load(dir)
+}

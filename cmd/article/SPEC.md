@@ -7,8 +7,8 @@ is built yet.
 
 Today the names of the original author's accounts are written into the code: the RunPod endpoint
 id, the ntfy topic, the Modal URL, the Cloudflare subdomain and the bucket names.  Each deployment
-step is a separate script.  This spec moves every setting into YAML files, kept in git, and
-replaces the scripts with one tool, `article`.
+step is a separate script.  This spec moves every setting into YAML files, kept in a private git
+repository, `arti_config`, and replaces the scripts with one tool, `article`.
 
 The spec has three parts:
 
@@ -56,16 +56,42 @@ itself.
 
 ### 2.1 Files
 
+The configuration files are not kept in the arti repository.  They name the operator's
+accounts, endpoints and hostnames, and the customer files are client information that lists
+users' email addresses.  They live in `arti_config`, a private repository of the
+artificial-polyglot GitHub organization, checked out beside arti:
+
 ```
-config/                       (this repository: the operator file and the dev customer)
-  operator.yaml
-  customers/
-    dev.yaml
+go2/
+  arti/                       (public: code only)
+    config.example/           (the same layout, with placeholder values and comments)
+      operator.yaml
+      customers/
+        dev.yaml
+  arti_config/                (private: github.com/artificial-polyglot/arti_config)
+    operator.yaml
+    customers/
+      dev.yaml
+      <customer>.yaml
 ```
 
-Real customers' files are client information, and they may list users' email addresses.  They
-go in a private operations folder, given by `--config-dir` or `ARTI_CONFIG_DIR`, with the same
-layout.
+- **Finding the folder.**  `article` reads the folder named by `--config-dir`, else
+  `ARTI_CONFIG_DIR`, else `../arti_config` next to the arti checkout (found from the git root of
+  the current directory).  If none exists it stops and says how to create one from
+  `config.example/`.  It never falls back to `config.example/`.
+- **Nothing secret.**  The private repository holds no secret values, only secret names
+  (section 2.4).  Values stay in the credential store, so a leak of `arti_config` exposes account
+  ids, hostnames and email addresses, but no keys.
+- **The examples.**  `config.example/` documents every field and is what `config check` is tested
+  against.  When a field is added to the code, it is added to `config.example/` in the same
+  commit, and `config check` reports fields that the real files lack.
+- **Changes are commits.**  The YAML in `arti_config` is the record of what is deployed.  Every
+  push (`config push`, `access push`, `image set`, `build`) refuses to run if `arti_config` has
+  uncommitted changes, unless given `--dirty`, and records the `arti_config` commit it pushed in
+  KV (O1, `operator.config_commit`).  `build` writes the new tag to `operator.yaml`, and commits
+  that one change in `arti_config` with the message `image vX.Y.Z`; it does not push it.
+- **Access to the repository** is the operator's: only people who deploy need it.  Users of the
+  run and view pages never see it.
 
 ### 2.2 operator.yaml
 
@@ -92,7 +118,7 @@ modal:
   gpu: RTX-PRO-6000
   registry_secret: ""                  # a Modal secret with the Docker Hub login; empty while the repository is public
 ntfy:
-  build_topic: arti2-builds            # build messages only
+  build_topic: arti2                   # build messages only
 ```
 
 | Field | Meaning | Outputs |
@@ -130,7 +156,7 @@ runpod:
   endpoint: gb0sb7j7fauouy             # this customer's endpoint in the operator's account
 modal:
   environment: main                    # this customer's environment in the operator's workspace
-  submit_url: https://WORKSPACE--arti-submit.modal.run
+  submit_url: https://WORKSPACE--arti-submit.us-east.modal.run   # as the first deploy prints it
 ```
 
 | Field | Meaning | Outputs |
@@ -263,7 +289,21 @@ needs "Access: Apps and Policies, edit".
 ### 3.7 Building (`build vX.Y.Z`)
 
 Builds and pushes the image, as `Docker/build_image.sh` does, posts a message to
-`ntfy.build_topic`, and writes the tag to `docker.image` in `operator.yaml`.
+`ntfy.build_topic`, and writes the tag to `docker.image` in `operator.yaml`, committing that
+change in `arti_config` (section 2.1).
+
+- It refuses a tag that is not `vX.Y.Z`, or that is already on Docker Hub, so a tag an endpoint
+  runs is never overwritten.
+- It builds from the arti checkout that holds the current directory, and refuses to push an image
+  holding a file named like a secret (`*.secret`, `*.secrets`, `.env`).
+- It logs in to Docker Hub as the repository's namespace with `DOCKERHUB_TOKEN`, passed on
+  standard input.  Without the token it uses docker's own stored login.  Before building, it asks
+  Docker Hub's auth service whether the token may push, so a read-only token fails at once.
+- Tags are looked up through the registry API with the same token, so a private repository works
+  (`config check` too).
+- It posts "Build vX.Y.Z finished" or "Build vX.Y.Z failed" with `NTFY_API_TOKEN`.
+- If `operator.yaml` already had uncommitted changes (`--dirty`), the tag is written but not
+  committed.
 
 ### 3.8 Checks when a run is submitted (run Worker)
 
@@ -302,17 +342,18 @@ already use:
 - The validation in `validate.wasm` and the controller accepts the three words and refuses other
   bucket names, so the run page reports the error before upload.
 
-Existing requests that name `arti-input`, `arti-output` or `arti-models` are accepted during
-phase 1 if the name equals the job's own bucket for that word.  Once the saved requests and
-templates are converted, that allowance is removed.
+Existing requests that name `arti-input`, `arti-output` or `arti-models` are accepted from
+stage 3 until stage 5 (section 8) if the name equals the job's own bucket for that word.  Once
+the saved requests and templates are converted, that allowance is removed.
 
 ### 3.10 Bucket names in the container
 
 `Docker/handler.py`, and the `run` function in `arti_modal.py`, set `FCBH_DATASET_IN_BUCKET`,
 `FCBH_DATASET_IO_BUCKET` and `FCBH_MODELS_BUCKET` from the job's `settings` before starting the
 program.  They accept only those three names; any other key is an error, so a job's input can't
-change anything else about the container.  The Dockerfile no longer sets them, so a job without
-settings fails at once instead of writing to a default bucket.
+change anything else about the container.  From stage 5 (section 8) the Dockerfile no longer sets
+them, so a job without settings fails at once instead of writing to a default bucket.  Until
+then the run Worker sends no settings, and the Dockerfile's values are used.
 
 Secrets never travel in a job's input, because RunPod keeps each job's input and shows it in its
 console and API.
@@ -341,7 +382,7 @@ Written by `config push`; read by every Worker at run time (section 3.3).
 
 | Key | Value | From |
 |---|---|---|
-| `operator` | `storage`, `job` and `pod` sections, `modal.workspace` | operator.yaml |
+| `operator` | `storage`, `job` and `pod` sections, `modal.workspace`, and `config_commit` (the `arti_config` commit pushed) | operator.yaml, git |
 | `customer:<c>` | `buckets`, `platforms`, `runpod.endpoint`, `modal.environment`, `modal.submit_url` | customers/\<c\>.yaml |
 | `host:<hostname>` | the customer's name | `hostnames` |
 
@@ -531,7 +572,8 @@ across the whole organization (the free plan allows 50).
 ## 7. article commands
 
 `article` is a Go program in `cmd/article`.  It runs `docker`, `wrangler` and `modal`, and
-calls the Cloudflare and RunPod APIs directly.  Commands that act on customers take
+calls the Cloudflare and RunPod APIs directly.  Every command takes `--config-dir DIR`
+(section 2.1); pushes also take `--dirty`.  Commands that act on customers take
 `--customer NAME` (repeatable) or `--all`; with one customer, `dev` is the default.
 
 | Command | Process | Writes |
@@ -547,28 +589,82 @@ calls the Cloudflare and RunPod APIs directly.  Commands that act on customers t
 | `image set [vX.Y.Z]` | 3.6 | O4, O5 |
 | `status` | for each customer: the image on each platform, running jobs, page URLs | nothing |
 
-The routine flow is: edit the YAML, `config check` to see what would change, then the push that
-applies it.  Adding a user needs only `access push`; adding a customer needs `config push`,
+The routine flow is: edit the YAML in `arti_config`, `config check` to see what would change,
+commit, then the push that applies it.  Adding a user needs only `access push`; adding a customer needs `config push`,
 `secrets push`, `access push`, `workers deploy` and `image set`.
 
-## 8. Phases
+## 8. Stages
 
-Each phase is usable on its own.  An old script stays until the command replacing it has run
-successfully once.
+`article` is built in five stages, then a sixth for several customers.  Each stage is usable on
+its own, and leaves every platform working as before.  An old script stays until the command
+replacing it has run successfully once.
 
-**Phase 1: one installation, configuration in one place.**  The `dev` files; `config check`,
-`config push` and `config get`; the KV namespace; `web-cloudflare/shared/` and the Workers moved
-to KV and the S3 API (3.12); `settings` in the job input (3.10); the bucket words in
-requests (3.9).  Test that reports, audio playback, uploads and every platform's submission work
-as before.  After phase 1, someone
-installing arti from GitHub edits two YAML files and runs `config push`.
+Two things make this order work.  arti learns the bucket words (stage 3) before the run page
+sends them (stage 5).  And until stage 5 the run Worker still submits jobs without bucket
+`settings`, so the Dockerfile's `FCBH_*_BUCKET` lines and the real bucket names in requests stay
+accepted until then.
 
-**Phase 2: one tool.**  `secret set`, `secrets push`, `workers deploy`, `build`, `image set`,
-`status`; then delete the three scripts and the retired command-line submission.
+**Stage 1: build.**
+- `article` itself: finding the config folder (section 2.1), reading the YAML strictly, the
+  credential store, and `secret set`.
+- `config check` for `operator.yaml` (3.1).
+- `build vX.Y.Z` (3.7), which writes `docker.image` and commits it in `arti_config`.
+- `arti_config` with `operator.yaml` and `customers/dev.yaml`, and `config.example/` in arti.
+- Retires `Docker/build_image.sh`.  Images are still installed with `runpod_set_image.sh` and
+  `modal_deploy.sh`.
+- Test: build a tag and run it on each platform with the old scripts.
 
-**Phase 3: several customers.**  Customer-prefixed secrets, customer hostnames, `access push`,
-and the isolation requirements of section 6.  Then add a second customer, `test2`, and check
-that:
+**Stage 2: viewer.**
+- `config check` for the customer files, `config push` and `config get` (3.1, 3.3, O1); the KV
+  namespace, created by hand (2.5).
+- `secrets push` for the view Worker's secrets (3.2, O3).
+- `workers deploy` for the view Worker only (3.4, O2).
+- `access push` (3.5, O7), optional here; until then Access is edited in the dashboard.
+- `web-cloudflare/shared/`: the customer lookup by hostname (3.3) and storage through the S3 API
+  (3.12).  The view Worker moves to them and loses its R2 bindings.
+- The `dev` record names today's buckets, so nothing else changes.  The run Worker keeps its
+  constants and R2 bindings.
+- Test: reports, the Output, Input and Models tabs, audio playback with seeking, and signed
+  links all work as before.
+
+**Stage 3: arti.**
+- The bucket words in requests (3.9), in the `request`, `input` and `courier` packages and
+  wherever else arti reads an `s3://` path; the same check in the controller and in
+  `validate.wasm`.  The precheck constant becomes `s3://Input/`.
+- Bucket names from the job's `settings` (3.10), in `handler.py` and `arti_modal.py`.
+- Compatibility until stage 5: a real bucket name is accepted if it equals the job's own bucket
+  for that word; and a job without `settings` keeps the buckets the Dockerfile sets.
+- The run page's `validate.wasm` is not redeployed in this stage, so it still writes
+  `s3://arti-input/` for uploads; arti accepts both.
+- Test: on the Mac, a request using the words and an old request using real names; then build
+  (stage 1), install with the old scripts, and run both on each platform.
+
+**Stage 4: image set.**
+- `image set [vX.Y.Z]` (3.6, O4, O5): the customer's RunPod secrets, the endpoint's image and
+  environment, the workers restart, and the Modal secret and deploy.
+- Retires `runpod_set_image.sh` and `modal_deploy.sh`.
+- The endpoint's environment refers to `dev_FCBH_DBP_KEY`; the old RunPod secret is deleted once
+  a job has run with the new one.
+- Test: install a tag, run on each platform, and check that a running job's workers are left
+  alone.
+
+**Stage 5: runner.**
+- The run Worker moves to `web-cloudflare/shared/` and KV, and loses its constants and R2
+  bindings; `secrets push` and `workers deploy` cover it (O2, O3).
+- The submission checks (3.8), the job's bucket `settings` from the customer record (O6), pods
+  built from the endpoint's environment (3.11), and log links from KV (O9).
+- The rebuilt `validate.wasm` writes `s3://Input/` for uploads.
+- `status`.
+- Then the stage 3 compatibility is removed: the saved requests and templates are converted, a
+  real bucket name is refused, and the Dockerfile's `FCBH_*_BUCKET` lines are deleted, so a job
+  without `settings` fails at once.  The retired command-line submission is deleted.
+- Test: submit from the run page to each platform, with an upload and with a saved request; a
+  request naming a real bucket is refused by the page and by arti.
+- After stage 5, someone installing arti from GitHub copies `config.example/` to a private
+  repository of their own, edits two YAML files and runs `config push`.
+
+**Stage 6: several customers.**  Customer-prefixed secrets, customer hostnames, and the isolation
+requirements of section 6.  Then add a second customer, `test2`, and check that:
 
 - a `test2` user is refused at `dev`'s hostnames, and the reverse;
 - neither Worker answers at a workers.dev or preview address;

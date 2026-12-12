@@ -84,3 +84,16 @@ func Get(name string) string {
 	cache[name] = value
 	return value
 }
+
+// Prompt asks on the terminal for the value of the secret called name and saves it in the
+// credential store, replacing any value there.  The value is read by the operating system's own
+// tool (security on macOS, cmdkey on Windows), never echoed, and never seen by this program.
+func Prompt(name string) error {
+	if err := promptToStore(name); err != nil {
+		return err
+	}
+	mu.Lock()
+	delete(cache, name)
+	mu.Unlock()
+	return nil
+}

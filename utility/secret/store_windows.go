@@ -1,6 +1,8 @@
 package secret
 
 import (
+	"os"
+	"os/exec"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -55,4 +57,13 @@ func fromStore(name string) string {
 	}
 	blob := unsafe.Slice(cred.CredentialBlob, cred.CredentialBlobSize)
 	return decodeCredentialBlob(blob) // copies, so it outlives CredFree
+}
+
+// promptToStore asks on the terminal for the value of name, without echoing it, and saves it as
+// the generic credential whose address is name.  cmdkey prompts itself, so the value never passes
+// through this program.
+func promptToStore(name string) error {
+	cmd := exec.Command("cmdkey", "/generic:"+name, "/user:arti", "/pass")
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+	return cmd.Run()
 }

@@ -1,0 +1,25 @@
+# Example operator.yaml for article (cmd/article/SPEC.md, section 2.2).  Copy config.example/ to a private
+# repository (arti_config, beside arti), and replace the example values.  Never put secret values here.
+docker:
+  repository: garyngriswold/arti2
+  image: v0.1.160                      # the tag "image set" installs unless given one
+cloudflare:
+  account_id: 0123abcd...
+  kv_namespace_id: 89ab...             # the arti-config namespace
+  secrets_store_id: cdef...            # the account's Secrets Store
+storage:
+  endpoint: https://0123abcd....r2.cloudflarestorage.com   # S3 API endpoint; on AWS, empty
+  region: auto                                             # on AWS, e.g. us-west-2
+job:
+  app_name: /app/arti2                 # the program the container runs
+  timeout_minutes: 1000                # handler.py stops a run after this long
+pod:                                   # RunPod pods, the run page's "pod" choice
+  gpu: NVIDIA RTX PRO 6000 Blackwell Server Edition
+  min_cuda: "12.8"                     # the image's torch is the cu128 build
+  disk_gb: 128
+modal:
+  workspace: WORKSPACE                 # the operator's Modal workspace
+  gpu: RTX-PRO-6000
+  registry_secret: ""                  # a Modal secret with the Docker Hub login; empty while the repository is public
+ntfy:
+  build_topic: arti2                   # build messages only

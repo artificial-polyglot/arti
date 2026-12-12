@@ -1,0 +1,18 @@
+# Example customer file for article (cmd/article/SPEC.md, section 2.3).  Copy config.example/ to a private
+# repository (arti_config, beside arti), and replace the example values.  Never put secret values here.
+customer: dev                          # must match the file name
+hostnames: [run.arti2.workers.dev, view.arti2.workers.dev]
+access:                                # who may sign in; any one rule admits a person
+  emails: [reviewer1@example.org]
+  email_domains: []                    # e.g. [example.org]: anyone with an address there
+  idp_groups: []                       # groups in the customer's own identity provider
+buckets:
+  input:  arti-input
+  output: arti-output
+  models: arti-models
+platforms: [runpod, pod, modal]        # what the run page offers
+runpod:
+  endpoint: gb0sb7j7fauouy             # this customer's endpoint in the operator's account
+modal:
+  environment: main                    # this customer's environment in the operator's workspace
+  submit_url: https://WORKSPACE--arti-submit.us-east.modal.run   # as the first deploy prints it
