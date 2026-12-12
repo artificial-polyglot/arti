@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/artificial-polyglot/arti/request"
 	"github.com/artificial-polyglot/arti/request/decode"
 )
 
@@ -359,5 +360,40 @@ func TestValidateRequestWASM(t *testing.T) {
 	}
 	if errs := ValidateRequestWASM([]byte(`{"dataset_name": "X", "whisper": true}`)); len(errs) != 1 || !strings.Contains(errs[0], "whisper") {
 		t.Errorf("expected one unknown field error, got %v", errs)
+	}
+}
+
+// TestValidateRequestResolvesBucketWords: the controller's validation replaces the bucket words
+// with the job's buckets, keeps a real name only when it is the job's own, and refuses others.
+func TestValidateRequestResolvesBucketWords(t *testing.T) {
+	t.Setenv("FCBH_DATASET_IN_BUCKET", "cust-input")
+	t.Setenv("FCBH_DATASET_IO_BUCKET", "cust-output")
+	t.Setenv("FCBH_MODELS_BUCKET", "cust-models")
+	read := func(audio, text string) (request.Request, []string) {
+		yaml := `dataset_name: test
+bible_id: TESTBIBLE
+username: tester
+is_new: yes
+audio_data:
+  aws_s3: ` + audio + `
+text_data:
+  aws_s3: ` + text + `
+`
+		req, status := decode.Decode(context.Background(), []byte(yaml))
+		if status != nil {
+			t.Fatalf("decode: %v", status)
+		}
+		return req, ValidateRequest(context.Background(), &req)
+	}
+	req, errs := read("s3://Input/F/audio/*.mp3", "s3://cust-input/F/text/*.usx")
+	if len(errs) > 0 {
+		t.Fatalf("errors: %v", errs)
+	}
+	if req.AudioData.AWSS3 != "s3://cust-input/F/audio/*.mp3" || req.TextData.AWSS3 != "s3://cust-input/F/text/*.usx" {
+		t.Errorf("resolved to %q and %q", req.AudioData.AWSS3, req.TextData.AWSS3)
+	}
+	_, errs = read("s3://Input/F/audio/*.mp3", "s3://other-input/F/text/*.usx")
+	if !containsError(errs, "text_data.aws_s3: s3://other-input/F/text/*.usx: an s3:// path must start with") {
+		t.Errorf("errors: %v", errs)
 	}
 }

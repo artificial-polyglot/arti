@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"os"
+	"runtime"
 	"strings"
 
 	"github.com/artificial-polyglot/arti/input/precheck"
@@ -72,6 +74,9 @@ func (r *RequestValidator) add(msg string) {
 func ValidateRequest(ctx context.Context, req *request.Request) []string {
 	var r RequestValidator
 	r.ctx = ctx
+	// The bucket words (s3://Input/ etc.) become the job's buckets here, before validation and
+	// before any download.  validate.wasm has no job, so it only checks them.
+	r.errors = request.ResolveBuckets(req, os.Getenv, runtime.GOOS == "js")
 	r.Validate(req)
 	r.Depend(*req)
 	if len(r.errors) > 0 {

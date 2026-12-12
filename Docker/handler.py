@@ -7,12 +7,36 @@ import runpod
 
 DEFAULT_TIMEOUT = 60
 
+# A job's settings may set only the job's buckets (cmd/article/SPEC.md 3.10), so a job's input
+# can't change anything else about the container.  Secrets never travel in a job's input.
+BUCKET_SETTINGS = ("FCBH_DATASET_IN_BUCKET", "FCBH_DATASET_IO_BUCKET", "FCBH_MODELS_BUCKET")
+
+def job_env(settings):
+    """The environment for the program: the container's, with the job's bucket settings.
+    A job without settings keeps the buckets the Dockerfile sets (until stage 5)."""
+    env = dict(os.environ)
+    if settings is None:
+        return env
+    if not isinstance(settings, dict):
+        raise ValueError("settings must be an object")
+    for name, value in settings.items():
+        if name not in BUCKET_SETTINGS:
+            raise ValueError(f"settings may not set {name}; only {', '.join(BUCKET_SETTINGS)}")
+        if not isinstance(value, str) or value == "":
+            raise ValueError(f"settings.{name} must be a bucket name")
+        env[name] = value
+    return env
+
 def handler(job):
     job_input = job["input"]
     request_text = job_input["request_yaml"]
     appToRun = job_input.get("appName", "/app/arti2")
     timeout = job_input.get("timeout_minutes", DEFAULT_TIMEOUT)
     timeout *= 60  # convert to seconds
+    try:
+        env = job_env(job_input.get("settings"))
+    except ValueError as err:
+        return {"error": str(err)}
 
     try:
         result = subprocess.run(
@@ -21,6 +45,7 @@ def handler(job):
             stderr=None,
             text=True,
             timeout=timeout,
+            env=env,
         )
     except subprocess.TimeoutExpired:
         return {"error": f"process timed out after {timeout} seconds"}
@@ -35,7 +60,8 @@ def handler(job):
     return {"status": "complete", "output": stdout}
 
 # A RunPod pod runs one job and then removes itself.  The runner (web-cloudflare/runner/runner.js)
-# creates the pod with the request in ARTI_REQUEST_YAML, so its presence means pod mode; without it
+# creates the pod with the request in ARTI_REQUEST_YAML, so its presence means pod mode; a pod has
+# no job input, so the bucket variables are in its environment already (SPEC 3.11).  Without it
 # this is a serverless worker taking jobs from the endpoint's queue.  A pod that only stopped would
 # keep its disk and could be restarted, and a container that simply exited would be restarted by
 # RunPod and run the job again, so the pod is terminated, and if that fails it waits instead.

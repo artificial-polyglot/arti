@@ -17,9 +17,9 @@ import (
 	"github.com/artificial-polyglot/arti/request"
 )
 
-// arti-input is the bucket the browser uploads a dropped directory to -
-// see the drop handler in web-cloudflare/runner/runner_page.js.
-const artiInputBucket = "s3://arti-input/"
+// Input is the bucket word for the job's input bucket, which the browser uploads a dropped
+// directory to (see the drop handler in web-cloudflare/runner); arti replaces it with the bucket.
+const artiInputBucket = "s3://Input/"
 
 // ValidateFilesWASM takes the relative file paths found in a dropped
 // directory (root directory name included as the prefix, matching what
@@ -42,7 +42,7 @@ const artiInputBucket = "s3://arti-input/"
 // naming convention parses (book id, chapter, etc.) - without looking at
 // file contents, using req.Testament to prune books the request didn't
 // ask for. On success it writes a glob pattern covering the matched files
-// (e.g. s3://arti-input/MyFolder/audio/*.mp3) into req.AudioData.AWSS3
+// (e.g. s3://Input/MyFolder/audio/*.mp3) into req.AudioData.AWSS3
 // and req.TextData.AWSS3; the full InputFile-level processing this
 // package also does (unzip, setMediaType, parseFilenames) happens again
 // for real once the files are uploaded and the server picks up the

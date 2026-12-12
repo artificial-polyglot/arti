@@ -1,7 +1,4 @@
 
-# building releases
-
-sh Docker/build_image.sh v0.1.???
 
 # updating replease in 
 

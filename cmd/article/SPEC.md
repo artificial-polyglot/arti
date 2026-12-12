@@ -189,7 +189,7 @@ secret is the operator's, one for all customers.
 | `SMTP_PASSWORD`, `SMTP_SENDER_EMAIL`, `SMTP_HOST_NAME`, `SMTP_HOST_PORT` | operator | O4, O5: one email account sends every job's notifications and output |
 | `AUDIO_SIGN_SECRET` | operator | O3 (the view Worker's signed links) |
 | `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | operator | O3, O4, O5: one R2 key for every customer's buckets (section 6) |
-| `REGISTRY_USERNAME`, `REGISTRY_PASSWORD` | operator | O5 `dockerhub` secret, once the repository is private |
+| `REGISTRY_USERNAME`, `REGISTRY_PASSWORD` | operator | O5 `docker_account` secret, once the repository is private |
 | `RUNPOD_API_KEY` | operator | O3 (the run Worker submits serverless jobs); used by `image set` |
 | `RUNPOD_POD_KEY` | operator | O3 (the run Worker creates pods) |
 | `MODAL_PROXY_KEY`, `MODAL_PROXY_SECRET` | operator | O3 (the run Worker submits to Modal) |
@@ -438,7 +438,7 @@ environment has its own `arti` secret and `arti` app.
 | Where | Value | From |
 |---|---|---|
 | Secret `arti` | the same variables as O4's endpoint environment, with their values | as O4 |
-| Secret `dockerhub` | `REGISTRY_USERNAME`, `REGISTRY_PASSWORD` | operator secrets, once the repository is private |
+| Secret `docker_account` | `REGISTRY_USERNAME`, `REGISTRY_PASSWORD` | operator secrets, once the repository is private |
 | App `arti`, at deploy | `ARTI_IMAGE` | `docker.repository`, `docker.image` |
 | | `ARTI_MODAL_GPU` | `modal.gpu` |
 | | `ARTI_REGISTRY_SECRET` | `modal.registry_secret` |

@@ -26,8 +26,8 @@ Modal secrets, created once (modal secret create, or the dashboard's Secrets pag
     arti       the variables RunPod's console sets for the container: S3_ACCESS_KEY_ID,
                S3_SECRET_ACCESS_KEY, S3_ENDPOINT_URL, S3_REGION, NTFY_API_TOKEN, SMTP_PASSWORD,
                SMTP_SENDER_EMAIL, SMTP_HOST_NAME, SMTP_HOST_PORT, FCBH_DBP_KEY
-    dockerhub  (private repository only) REGISTRY_USERNAME and REGISTRY_PASSWORD, a Docker Hub
-               read-only access token; then set ARTI_REGISTRY_SECRET=dockerhub
+    docker_account  (private repository only) REGISTRY_USERNAME and REGISTRY_PASSWORD, a Docker Hub
+               read-only access token; then set ARTI_REGISTRY_SECRET=docker_account
 """
 
 import os
@@ -58,6 +58,28 @@ image = (
 )
 
 
+# A job's settings may set only the job's buckets (cmd/article/SPEC.md 3.10), as in RunPod's
+# Docker/handler.py, so a job's input can't change anything else about the container.
+BUCKET_SETTINGS = ("FCBH_DATASET_IN_BUCKET", "FCBH_DATASET_IO_BUCKET", "FCBH_MODELS_BUCKET")
+
+
+def job_env(settings):
+    """The environment for the program: the container's, with the job's bucket settings.
+    A job without settings keeps the buckets the Dockerfile sets (until stage 5)."""
+    env = dict(os.environ)
+    if settings is None:
+        return env
+    if not isinstance(settings, dict):
+        raise ValueError("settings must be an object")
+    for name, value in settings.items():
+        if name not in BUCKET_SETTINGS:
+            raise ValueError(f"settings may not set {name}; only {', '.join(BUCKET_SETTINGS)}")
+        if not isinstance(value, str) or value == "":
+            raise ValueError(f"settings.{name} must be a bucket name")
+        env[name] = value
+    return env
+
+
 @app.function(
     image=image,
     gpu=GPU,
@@ -66,10 +88,14 @@ image = (
     timeout=TIMEOUT,
     secrets=[modal.Secret.from_name("arti")],
 )
-def run(request_yaml: str, app_name: str = "/app/arti2") -> dict:
+def run(request_yaml: str, app_name: str = "/app/arti2", settings: dict = None) -> dict:
     # Like RunPod's handler.py: the binary's stdout is returned, its stderr (the log) goes to
     # Modal's log, and completion is reported by the request's own notify_ok / notify_err.
-    result = subprocess.run([app_name, request_yaml], stdout=subprocess.PIPE, stderr=None, text=True)
+    try:
+        env = job_env(settings)
+    except ValueError as err:
+        return {"error": str(err)}
+    result = subprocess.run([app_name, request_yaml], stdout=subprocess.PIPE, stderr=None, text=True, env=env)
     stdout = (result.stdout or "").strip()
     if result.returncode != 0:
         return {"error": "process failed", "returncode": result.returncode, "stdout": stdout}
@@ -88,7 +114,12 @@ def submit(body: dict) -> dict:
     request_yaml = body.get("request_yaml", "")
     if not isinstance(request_yaml, str) or request_yaml.strip() == "":
         return {"error": "request_yaml is missing"}
-    call = run.spawn(request_yaml, body.get("app_name", "/app/arti2"))
+    settings = body.get("settings")
+    try:
+        job_env(settings)  # refuse bad settings now, not in the run's log
+    except ValueError as err:
+        return {"error": str(err)}
+    call = run.spawn(request_yaml, body.get("app_name", "/app/arti2"), settings)
     return {"id": call.object_id}
 
 
