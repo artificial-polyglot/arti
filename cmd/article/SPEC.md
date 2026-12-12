@@ -655,8 +655,10 @@ accepted until then.
 - `image set [vX.Y.Z]` (3.6, O4, O5): the customer's RunPod secrets, the endpoint's image and
   environment, the workers restart, and the Modal secret and deploy.
 - Retires `runpod_set_image.sh` and `modal_deploy.sh`.
-- The endpoint's environment refers to `dev_FCBH_DBP_KEY`; the old RunPod secret is deleted once
-  a job has run with the new one.
+- The endpoint's environment refers to `dev_FCBH_DBP_KEY`.  The old RunPod secrets
+  `FCBH_DBP_KEY`, `S3_ENDPOINT_URL` and `S3_REGION` are no longer referred to, but deleting one
+  in RunPod's console also removes the endpoint variable of the same name, whatever its value;
+  if they are deleted, run `image set` again to restore the environment.
 - Test: install a tag, run on each platform, and check that a running job's workers are left
   alone.
 

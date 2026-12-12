@@ -20,11 +20,14 @@ type worker struct {
 	main    string   // its entry module, in dir
 	toml    string   // the generated file, in dir; not committed
 	secrets []string // the Worker secrets it reads (O3)
+	assets  string   // a folder of static files it serves, in dir, or ""
 }
 
-// workers lists the Workers article manages.  The run Worker joins in stage 5; until then it
-// keeps its committed runner.toml and is deployed by hand.
+// workers lists the Workers article manages.
 var workers = []worker{
+	{name: "run", dir: "web-cloudflare/runner", main: "runner.js", toml: "runner.toml", assets: "public",
+		secrets: []string{"RUNPOD_API_KEY", "RUNPOD_POD_KEY", "MODAL_PROXY_KEY", "MODAL_PROXY_SECRET",
+			"S3_ACCESS_KEY_ID", "S3_SECRET_ACCESS_KEY"}},
 	{name: "view", dir: "web-cloudflare/viewer", main: "viewer.js", toml: "viewer.toml",
 		secrets: []string{"AUDIO_SIGN_SECRET", "S3_ACCESS_KEY_ID", "S3_SECRET_ACCESS_KEY"}},
 }
@@ -40,7 +43,7 @@ func selectWorkers(names []string) ([]worker, error) {
 	for _, name := range names {
 		i := slices.IndexFunc(workers, func(w worker) bool { return w.name == name })
 		if i < 0 {
-			return nil, fmt.Errorf("article does not deploy a Worker named %s yet (the run Worker comes in stage 5)", name)
+			return nil, fmt.Errorf("article does not deploy a Worker named %s; the Workers are run and view", name)
 		}
 		picked = append(picked, workers[i])
 	}
@@ -132,6 +135,10 @@ func workerToml(cfg *config.Config, w worker, hosts []string, commit string) str
 	fmt.Fprintf(&b, "workers_dev = %t\npreview_urls = false\n", workersDev)
 	if len(routes) > 0 {
 		fmt.Fprintf(&b, "routes = [\n%s\n]\n", strings.Join(routes, "\n"))
+	}
+	if w.assets != "" {
+		// The page's files are served before the Worker runs; anything else (/api/*) reaches it.
+		fmt.Fprintf(&b, "\n[assets]\ndirectory = %s\nbinding = \"ASSETS\"\n", q("./"+w.assets))
 	}
 	fmt.Fprintf(&b, "\n[[kv_namespaces]]\nbinding = \"ARTI_CONFIG\"\nid = %s\n", q(cfg.Operator.Cloudflare.KVNamespaceID))
 	b.WriteString("\n[observability]\nenabled = true\n\n[observability.logs]\nenabled = true\ninvocation_logs = true\n")

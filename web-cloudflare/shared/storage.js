@@ -26,10 +26,11 @@ export function openBucket(storage, keys, name) {
   return {
     name,
 
-    // list({prefix, cursor, limit}) -> {objects: [{key, size, uploaded, etag}], truncated, cursor}
-    async list({ prefix = "", cursor, limit = 1000 } = {}) {
+    // list({prefix, delimiter, cursor, limit}) ->
+    //   {objects: [{key, size, uploaded, etag}], delimitedPrefixes: ["folder/", ...], truncated, cursor}
+    async list({ prefix = "", delimiter, cursor, limit = 1000 } = {}) {
       const resp = await send("GET", undefined, {
-        query: { "list-type": "2", prefix, "max-keys": Math.min(limit, 1000), "continuation-token": cursor },
+        query: { "list-type": "2", prefix, delimiter, "max-keys": Math.min(limit, 1000), "continuation-token": cursor },
       });
       if (!resp.ok) throw await storageError(resp, `list ${name}/${prefix}`);
       return parseList(await resp.text());
@@ -53,8 +54,12 @@ export function openBucket(storage, keys, name) {
       return objectFrom(key, resp, null);
     },
 
-    async put(key, value) {
-      const resp = await send("PUT", key, { body: value });
+    // put(key, value, {httpMetadata: {contentType}}).  S3 needs the length of a streamed body:
+    // pass a FixedLengthStream, or a request body that came with Content-Length.
+    async put(key, value, { httpMetadata } = {}) {
+      const headers = {};
+      if (httpMetadata?.contentType) headers["content-type"] = httpMetadata.contentType;
+      const resp = await send("PUT", key, { headers, body: value });
       if (!resp.ok) throw await storageError(resp, `put ${name}/${key}`);
     },
 
@@ -126,8 +131,12 @@ export function parseList(xml) {
       etag: xmlText(block, "ETag"),
     });
   }
+  const delimitedPrefixes = [];
+  for (const [, block] of xml.matchAll(/<CommonPrefixes>([\s\S]*?)<\/CommonPrefixes>/g)) {
+    delimitedPrefixes.push(xmlText(block, "Prefix"));
+  }
   const truncated = xmlText(xml, "IsTruncated") === "true";
-  return { objects, truncated, cursor: truncated ? xmlText(xml, "NextContinuationToken") : undefined };
+  return { objects, delimitedPrefixes, truncated, cursor: truncated ? xmlText(xml, "NextContinuationToken") : undefined };
 }
 
 function xmlText(xml, tag) {

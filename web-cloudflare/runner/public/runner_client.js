@@ -8,11 +8,11 @@
 // 3. A JSON copy of that request, the audio filenames and the text files' content go to
 //    validate.wasm, the same Go validation arti runs.  Errors are listed at the top of the page.
 // 4. Only a request with no errors is uploaded (after asking before replacing a folder that is
-//    already in arti-input) and then submitted to RunPod or Modal.  A template with no processing
-//    steps only uploads.  A dataset chosen from arti-input instead of dropped is not uploaded: its
+//    already in Input) and then submitted to RunPod or Modal.  A template with no processing
+//    steps only uploads.  A dataset chosen from Input instead of dropped is not uploaded: its
 //    file list comes from the Worker, and its text files are fetched for validation.
 // 5. Instead of data, the user can drop a request YAML file, such as one saved with Download
-//    request, to run it on data already in arti-input.  The request takes the template's place:
+//    request, to run it on data already in Input.  The request takes the template's place:
 //    its language ISO, notify fields and redo training can be edited, and the username becomes the
 //    signed-in user's.  Only the request is validated; its data was checked when it was uploaded.
 // The notify fields, template and platform are kept in localStorage for the next run.
@@ -32,7 +32,7 @@
 
 	var me = { email: '', username: '' };
 	var folder = null; // {root, files: [{path, file}], ident, audio, text, problems: []}
-	var requestFile = null; // {name, obj}: a dropped request file, run on data already in arti-input
+	var requestFile = null; // {name, obj}: a dropped request file, run on data already in Input
 	var templateText = '';
 	var templateName = '';
 	var textCache = new Map(); // path -> Uint8Array
@@ -199,7 +199,7 @@
 			return null;
 		}
 		var dir = Array.from(dirs)[0];
-		return { dir: dir, files: files, glob: 's3://arti-input/' + dir + '/*' + Array.from(exts)[0] };
+		return { dir: dir, files: files, glob: 's3://Input/' + dir + '/*' + Array.from(exts)[0] };
 	}
 
 	function describeFolder(files) {
@@ -235,7 +235,7 @@
 	}
 
 	// setFolder takes a dropped folder's files (source 'upload') or the objects of a folder already in
-	// arti-input (source 'existing', whose entries have no File: text is fetched from the Worker).
+	// Input (source 'existing', whose entries have no File: text is fetched from the Worker).
 	function setFolder(files, source) {
 		clearMessages();
 		textCache = new Map();
@@ -253,7 +253,7 @@
 	}
 
 	// setRequestFile takes the text of a dropped request file.  It replaces any folder: the request
-	// names data already in arti-input, so nothing is uploaded.
+	// names data already in Input, so nothing is uploaded.
 	function setRequestFile(name, text) {
 		clearMessages();
 		var obj;
@@ -297,7 +297,7 @@
 	function chooseExisting(name) {
 		if (busy) return;
 		if (!name) { folder = null; requestFile = null; clearMessages(); refreshFields(); return; }
-		$('folderSummary').textContent = 'Reading arti-input/' + name + '/…';
+		$('folderSummary').textContent = 'Reading Input/' + name + '/…';
 		api('/api/dataset?folder=' + encodeURIComponent(name)).then(function (objects) {
 			if ($('existing').value !== name) return; // another choice was made meanwhile
 			var files = objects.filter(function (o) {
@@ -306,7 +306,7 @@
 			setFolder(files, 'existing');
 		}).catch(function (err) {
 			clearMessages();
-			showMessage('err', 'Cannot read arti-input/' + name + '/: ' + err.message);
+			showMessage('err', 'Cannot read Input/' + name + '/: ' + err.message);
 			$('folderSummary').textContent = '';
 		});
 	}
@@ -319,7 +319,7 @@
 			$('audioData').value = dataName(r.audio_data, 'no_audio');
 			$('textData').value = dataName(r.text_data, 'no_text');
 			$('folderSummary').textContent = 'Request file ' + requestFile.name +
-				': runs on data already in arti-input, and nothing is uploaded. The template is not used.';
+				': runs on data already in Input, and nothing is uploaded. The template is not used.';
 			updateRunButton();
 			updatePreview();
 			return;
@@ -337,13 +337,13 @@
 			if (f.text) parts.push(f.text.files.length + ' text');
 			if (f.other) parts.push(f.other + ' other');
 			$('folderSummary').textContent = parts.join(', ') +
-				(f.source === 'existing' ? '. Already in arti-input; nothing is uploaded.' : '. All of them are uploaded.');
+				(f.source === 'existing' ? '. Already in Input; nothing is uploaded.' : '. All of them are uploaded.');
 		}
 		updateRunButton();
 		updatePreview();
 	}
 
-	// updateRunButton names what the button will do.  A dataset already in arti-input with a
+	// updateRunButton names what the button will do.  A dataset already in Input with a
 	// template that has no processing steps has nothing to do.
 	function updateRunButton() {
 		var obj = null;
@@ -492,7 +492,7 @@
 		var read = entry.file
 			? entry.file.arrayBuffer()
 			: fetch('/api/input?key=' + encodeURIComponent(entry.path)).then(function (resp) {
-				if (!resp.ok) throw new Error('Cannot read ' + entry.path + ' from arti-input (' + resp.status + ')');
+				if (!resp.ok) throw new Error('Cannot read ' + entry.path + ' from Input (' + resp.status + ')');
 				return resp.arrayBuffer();
 			});
 		return read.then(function (buf) {
@@ -599,7 +599,7 @@
 	function replaceExisting(root) {
 		return api('/api/folder?prefix=' + encodeURIComponent(root)).then(function (info) {
 			if (!info.count) return true;
-			var ok = window.confirm('arti-input/' + root + '/ already has ' + info.count + ' files.\n\n' +
+			var ok = window.confirm('Input/' + root + '/ already has ' + info.count + ' files.\n\n' +
 				'Delete all of them and upload this folder in their place?  The deleted files cannot be recovered.');
 			if (!ok) return false;
 			setProgress('Deleting ' + info.count + ' files…');
@@ -628,12 +628,12 @@
 		check().then(function (b) {
 			built = b;
 			if (!built) return null;
-			if (existing) return true; // already in arti-input: no upload, nothing replaced
+			if (existing) return true; // already in Input: no upload, nothing replaced
 			return replaceExisting(folder.root);
 		}).then(function (go) {
 			if (!built) return null;
 			if (!go) {
-				showMessage('info', 'Nothing was uploaded: arti-input/' + folder.root + '/ was left as it is.');
+				showMessage('info', 'Nothing was uploaded: Input/' + folder.root + '/ was left as it is.');
 				return null;
 			}
 			if (existing && !built.steps) return null; // the button is disabled for this
@@ -645,7 +645,7 @@
 				}
 				saveStore();
 				if (!built.steps) {
-					showMessage('ok', 'Uploaded ' + folder.files.length + ' files to arti-input/' + folder.root + '/. This template has no processing steps, so no run was started.');
+					showMessage('ok', 'Uploaded ' + folder.files.length + ' files to Input/' + folder.root + '/. This template has no processing steps, so no run was started.');
 					return null;
 				}
 				setProgress('Starting the run…');
@@ -655,7 +655,7 @@
 					body: JSON.stringify({ platform: platform, yaml: built.yaml }),
 				}).then(function (result) {
 					var box = showMessage('ok', (fromRequest ? 'Started the run of ' + requestFile.name + ' on ' :
-						existing ? 'Started the run on arti-input/' + folder.root + '/ on ' :
+						existing ? 'Started the run on Input/' + folder.root + '/ on ' :
 						'Uploaded ' + folder.files.length + ' files and started the run on ') +
 						platformName(result.platform) + ' (id ' + result.id + '). ' +
 						'Notify OK and Notify error will hear when it ends.');
@@ -668,6 +668,17 @@
 			setProgress('');
 			setBusy(false);
 		});
+	}
+
+	// offerPlatforms removes the platforms this customer is not offered (the run Worker's
+	// /api/me, from the customer's configuration) and keeps the stored choice if it is offered.
+	function offerPlatforms(offered, stored) {
+		var sel = $('platform');
+		Array.prototype.slice.call(sel.options).forEach(function (opt) {
+			if (offered.indexOf(opt.value) < 0) sel.removeChild(opt);
+		});
+		if (stored && offered.indexOf(stored) >= 0) sel.value = stored;
+		if (sel.options.length === 0) showMessage('err', 'No platform is offered here; ask the operator.');
 	}
 
 	function platformName(platform) {
@@ -782,7 +793,7 @@
 			sel.textContent = '';
 			var none = document.createElement('option');
 			none.value = '';
-			none.textContent = names.length ? '(choose a dataset)' : '(arti-input is empty)';
+			none.textContent = names.length ? '(choose a dataset)' : '(Input is empty)';
 			sel.appendChild(none);
 			names.forEach(function (n) {
 				var opt = document.createElement('option');
@@ -790,7 +801,7 @@
 				opt.textContent = n;
 				sel.appendChild(opt);
 			});
-		}).catch(function (err) { showMessage('err', 'Cannot list arti-input: ' + err.message); });
+		}).catch(function (err) { showMessage('err', 'Cannot list Input: ' + err.message); });
 
 		api('/api/me').then(function (who) {
 			me = who;
@@ -798,6 +809,7 @@
 			$('username').value = who.username;
 			$('notifyOk').value = store.notifyOk || (who.email + ', ' + DEFAULT_NTFY);
 			$('notifyErr').value = store.notifyErr || (who.email + ', ' + DEFAULT_NTFY);
+			offerPlatforms(who.platforms || [], store.platform);
 			updatePreview();
 		}).catch(function (err) { showMessage('err', 'Cannot tell who is signed in: ' + err.message); });
 
@@ -810,7 +822,7 @@
 				opt.textContent = n.replace(/\.yaml$/, '');
 				sel.appendChild(opt);
 			});
-			if (names.length === 0) showMessage('err', 'There are no templates in arti-models/templates/.');
+			if (names.length === 0) showMessage('err', 'There are no templates in Models/templates/.');
 			var chosen = names.indexOf(store.template) >= 0 ? store.template : (names.indexOf('QA.yaml') >= 0 ? 'QA.yaml' : names[0] || '');
 			sel.value = chosen;
 			return loadTemplate(chosen);
