@@ -1,5 +1,5 @@
 // article (arti cle: command line executive) configures and deploys arti from the YAML files in
-// the private arti_config repository.  See SPEC.md in this folder.  Stages 1 and 2 have:
+// the private arti_config repository.  See SPEC.md in this folder.  Stages 1 to 4 have:
 //
 //	article config check
 //	article config push
@@ -8,6 +8,7 @@
 //	article secrets push [WORKER...]
 //	article workers deploy [WORKER...]
 //	article build vX.Y.Z
+//	article image set [--customer NAME] [vX.Y.Z]
 //
 // Every command takes --config-dir DIR; pushes, deploys and build take --dirty.
 // Flags may come before or after the command.
@@ -32,10 +33,12 @@ const usage = `usage:
   article secrets push [WORKER...]     set the Workers' secrets from the credential store
   article workers deploy [WORKER...]   generate the Workers' .toml files and deploy them
   article build vX.Y.Z                 build and push the image, and record its tag
+  article image set [vX.Y.Z]           install the image (default docker.image) on RunPod and Modal
 
 --config-dir  the arti_config folder (default $ARTI_CONFIG_DIR, else arti_config beside the arti checkout)
 --dirty       run even if arti_config has uncommitted changes
---customer    store a customer's secret (NAME/SECRET); only FCBH_DBP_KEY is per customer`
+--customer    secret set: store a customer's secret (NAME/SECRET); only FCBH_DBP_KEY is per customer
+              image set: install for this customer only (default: every customer)`
 
 type options struct {
 	configDir string
@@ -75,6 +78,8 @@ func run(args []string) error {
 		return workersDeploy(opt, words[2:])
 	case command == "secret set" && len(words) == 3:
 		return secretSet(opt, words[2])
+	case command == "image set":
+		return imageSet(opt, words[2:])
 	case len(words) == 2 && words[0] == "build":
 		return build(opt, words[1])
 	}

@@ -31,13 +31,22 @@ func registryToken(repository, scope, hubToken string) (string, []string, error)
 	if !ok {
 		return "", nil, errors.New("repository " + repository + " is not namespace/name")
 	}
+	token, actions, err := registryLogin(repository, scope, namespace, hubToken)
+	if err != nil {
+		return "", nil, errors.New("Docker Hub refused DOCKERHUB_TOKEN: " + err.Error())
+	}
+	return token, actions, nil
+}
+
+// registryLogin is registryToken with any login: anonymous when password is empty.
+func registryLogin(repository, scope, username, password string) (string, []string, error) {
 	q := url.Values{"service": {"registry.docker.io"}, "scope": {"repository:" + repository + ":" + scope}}
 	req, err := http.NewRequest(http.MethodGet, registryAuthURL+"?"+q.Encode(), nil)
 	if err != nil {
 		return "", nil, err
 	}
-	if hubToken != "" {
-		req.SetBasicAuth(namespace, hubToken)
+	if password != "" {
+		req.SetBasicAuth(username, password)
 	}
 	resp, err := httpClient.Do(req)
 	if err != nil {
@@ -54,7 +63,7 @@ func registryToken(repository, scope, hubToken string) (string, []string, error)
 		if detail == "" {
 			detail = resp.Status
 		}
-		return "", nil, errors.New("Docker Hub refused DOCKERHUB_TOKEN: " + detail)
+		return "", nil, errors.New(detail)
 	}
 	return body.Token, grantedActions(body.Token, repository), nil
 }

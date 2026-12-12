@@ -286,8 +286,14 @@ needs "Access: Apps and Policies, edit".
   started keep their old image, so `image set` sets the endpoint's maximum and minimum workers to
   0, waits until RunPod reports none, and restores them, as `runpod_set_image.sh` does.  If a job
   is running, it leaves the workers alone and says so.
-- **Modal**: updates the `arti` secret in the customer's environment, then deploys the app there
-  with the image tag (`modal deploy --env <environment>`, O5).
+- **Modal**: updates the `arti` secret in the customer's environment (through a file only the
+  operator can read, so no value is on a command line), writes the `modal.registry_secret`
+  secret from `REGISTRY_USERNAME` and `REGISTRY_PASSWORD` if they are stored or else checks that
+  it exists, then deploys the app there with the image tag (`modal deploy --env <environment>`,
+  O5).
+- With no tag it installs `docker.image`; a tag given (a rollback, say) is installed without
+  changing `operator.yaml`.  `--customer` limits it to one customer.  Every secret is read
+  before anything changes, so a missing one stops the whole run.
   The first deploy prints the submit URL, which the operator puts in `modal.submit_url`.
 
 ### 3.7 Building (`build vX.Y.Z`)
@@ -416,7 +422,7 @@ only the secrets it reads, as `env.NAME`.  Every Worker secret is the operator's
 
 ### O4. RunPod, the customer's endpoint
 
-Written by `image set` (open question 2).  The endpoint's environment refers to RunPod secrets
+Written by `image set` through RunPod's v2 API (open question 2).  The endpoint's environment refers to RunPod secrets
 (`{{ RUNPOD_SECRET_<name> }}`) rather than holding values, so the values are visible only in
 RunPod's Secrets page.
 
@@ -684,5 +690,7 @@ requirements of section 6.  Then add a second customer, `test2`, and check that:
 1. **Customer hostnames**: will the operator put the Workers on a domain it owns, so each customer
    gets their own hostnames and Access application?  Without that, the Worker would have to map
    each user's email to a customer, and isolation would depend only on the code.
-2. **RunPod's API**: confirm that it can create secrets and set an endpoint's environment
-   variables.  If not, `image set` checks them and the operator sets them in the console.
+2. **RunPod's API** (answered in stage 4): the v2 REST API (`api.runpod.io/v2`) creates and
+   updates secrets (`/account/secrets`; values are write-only) and sets an endpoint's `image`
+   and `env` with one PATCH of `/serverless/<id>`.  The key needs secrets read/write as well as
+   serverless read/write.

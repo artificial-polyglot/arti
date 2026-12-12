@@ -40,6 +40,18 @@ func configCheck(opt options) error {
 			}
 		}
 	}
+	// image set writes these into every customer's RunPod and Modal containers.
+	for _, name := range append(sharedSecrets, "RUNPOD_API_KEY", "MODAL_TOKEN_ID", "MODAL_TOKEN_SECRET") {
+		if secret.Get(name) == "" {
+			problems = append(problems, fmt.Sprintf("secret %s is not in the credential store (image set uses it)", name))
+		}
+	}
+	for _, c := range cfg.Customers {
+		if secret.Get(c.Customer+"/FCBH_DBP_KEY") == "" {
+			problems = append(problems, fmt.Sprintf("secret %s/FCBH_DBP_KEY is not in the credential store; "+
+				"set it with article secret set --customer %s FCBH_DBP_KEY", c.Customer, c.Customer))
+		}
+	}
 	// The Workers read storage.endpoint; arti's own tools read S3_ENDPOINT_URL.  Compared without
 	// printing either, since the endpoint names the account.
 	if ep := secret.Get("S3_ENDPOINT_URL"); ep != "" && strings.TrimRight(ep, "/") != strings.TrimRight(cfg.Operator.Storage.Endpoint, "/") {
