@@ -6,7 +6,6 @@ docker:
 cloudflare:
   account_id: 0123abcd...
   kv_namespace_id: 89ab...             # the arti-config namespace
-  secrets_store_id: cdef...            # the account's Secrets Store
 storage:
   endpoint: https://0123abcd....r2.cloudflarestorage.com   # S3 API endpoint; on AWS, empty
   region: auto                                             # on AWS, e.g. us-west-2

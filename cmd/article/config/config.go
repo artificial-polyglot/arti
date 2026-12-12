@@ -39,9 +39,8 @@ type Docker struct {
 }
 
 type Cloudflare struct {
-	AccountID      string `yaml:"account_id"`
-	KVNamespaceID  string `yaml:"kv_namespace_id"`
-	SecretsStoreID string `yaml:"secrets_store_id"`
+	AccountID     string `yaml:"account_id"`
+	KVNamespaceID string `yaml:"kv_namespace_id"`
 }
 
 type Storage struct {
@@ -200,7 +199,6 @@ func (c *Config) Check() []string {
 	}
 	need("cloudflare.account_id", op.Cloudflare.AccountID)
 	need("cloudflare.kv_namespace_id", op.Cloudflare.KVNamespaceID)
-	need("cloudflare.secrets_store_id", op.Cloudflare.SecretsStoreID)
 	need("storage.region", op.Storage.Region)
 	need("job.app_name", op.Job.AppName)
 	if op.Job.TimeoutMinutes <= 0 {
@@ -242,6 +240,9 @@ func (c *Config) Check() []string {
 			add("%s: hostnames is empty", file)
 		}
 		for _, h := range cust.Hostnames {
+			if problem := checkHostname(file, h); problem != "" {
+				add("%s", problem)
+			}
 			claim(hostOwner, "hostname", h, name)
 		}
 		for word, b := range map[string]string{"input": cust.Buckets.Input, "output": cust.Buckets.Output, "models": cust.Buckets.Models} {

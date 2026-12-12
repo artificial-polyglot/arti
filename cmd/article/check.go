@@ -33,6 +33,23 @@ func configCheck(opt options) error {
 				cfg.Operator.Docker.Image, cfg.Operator.Docker.Repository))
 		}
 	}
+	for _, w := range workers {
+		for _, name := range w.secrets {
+			if secret.Get(name) == "" {
+				problems = append(problems, fmt.Sprintf("secret %s is not in the credential store (the %s Worker reads it)", name, w.name))
+			}
+		}
+	}
+	// The Workers read storage.endpoint; arti's own tools read S3_ENDPOINT_URL.  Compared without
+	// printing either, since the endpoint names the account.
+	if ep := secret.Get("S3_ENDPOINT_URL"); ep != "" && strings.TrimRight(ep, "/") != strings.TrimRight(cfg.Operator.Storage.Endpoint, "/") {
+		problems = append(problems, "storage.endpoint differs from the S3_ENDPOINT_URL secret that arti's tools use")
+	}
+	if drift, err := kvDrift(cfg); err != nil {
+		problems = append(problems, "could not read Workers KV: "+err.Error())
+	} else {
+		problems = append(problems, drift...)
+	}
 	if files, err := cfg.Uncommitted(); err != nil {
 		problems = append(problems, err.Error())
 	} else if len(files) > 0 {
@@ -45,6 +62,6 @@ func configCheck(opt options) error {
 	if len(problems) > 0 {
 		return fmt.Errorf("%d problems", len(problems))
 	}
-	fmt.Println("ok (stage 1 checks: the files, build's secrets, the image tag)")
+	fmt.Println("ok (the files, secrets, image tag and KV; Worker secrets can't be read back, and deployed Workers are not compared)")
 	return nil
 }

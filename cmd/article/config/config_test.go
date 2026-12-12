@@ -113,3 +113,70 @@ func TestFindDir(t *testing.T) {
 		t.Errorf("FindDir of an empty folder: err = %v, want advice to copy config.example", err)
 	}
 }
+
+func TestRecords(t *testing.T) {
+	cfg, err := Load(exampleDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	records, err := cfg.Records("abc1234")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for key, want := range map[string]string{
+		"host:view.arti2.workers.dev": "dev",
+		"host:run.arti2.workers.dev":  "dev",
+	} {
+		if records[key] != want {
+			t.Errorf("%s = %q, want %q", key, records[key], want)
+		}
+	}
+	for _, want := range []string{`"input":"arti-input"`, `"endpoint":"gb0sb7j7fauouy"`} {
+		if !strings.Contains(records["customer:dev"], want) {
+			t.Errorf("customer:dev = %s, lacks %s", records["customer:dev"], want)
+		}
+	}
+	if !strings.Contains(records["operator"], `"config_commit":"abc1234"`) || strings.Contains(records["operator"], "docker") {
+		t.Errorf("operator = %s", records["operator"])
+	}
+	if got := cfg.WorkerHostnames("view"); len(got) != 1 || got[0] != "view.arti2.workers.dev" {
+		t.Errorf("view hostnames = %v", got)
+	}
+}
+
+func TestHostnameChecks(t *testing.T) {
+	dir := copyExample(t)
+	edit(t, filepath.Join(dir, "customers/dev.yaml"), "run.arti2.workers.dev", "www.arti2.workers.dev")
+	edit(t, filepath.Join(dir, "customers/dev.yaml"), "view.arti2.workers.dev", "view.workers.dev")
+	cfg, err := Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := strings.Join(cfg.Check(), "\n")
+	for _, want := range []string{"www.arti2.workers.dev must start with run. or view.", "view.workers.dev must be <worker>.<subdomain>.workers.dev"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("problems lack %q; got:\n%s", want, got)
+		}
+	}
+}
+
+func TestGet(t *testing.T) {
+	cfg, err := Load(exampleDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for path, want := range map[string]string{
+		"customer.dev.runpod.endpoint": "gb0sb7j7fauouy",
+		"operator.docker.repository":   "garyngriswold/arti2",
+		"operator.job.timeout_minutes": "1000",
+	} {
+		if got, err := cfg.Get(path); err != nil || got != want {
+			t.Errorf("Get(%s) = %q, %v; want %q", path, got, err, want)
+		}
+	}
+	for _, path := range []string{"customer.nobody.buckets", "operator.docker.nope", "secrets.x"} {
+		if _, err := cfg.Get(path); err == nil {
+			t.Errorf("Get(%s) gave no error", path)
+		}
+	}
+}

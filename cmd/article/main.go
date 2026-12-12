@@ -1,10 +1,15 @@
 // article (arti cle: command line executive) configures and deploys arti from the YAML files in
-// the private arti_config repository.  See SPEC.md in this folder.  Stage 1 has:
+// the private arti_config repository.  See SPEC.md in this folder.  Stages 1 and 2 have:
 //
-//	article [--config-dir DIR] config check
+//	article config check
+//	article config push
+//	article config get PATH
 //	article secret set [--customer NAME] SECRET
-//	article [--config-dir DIR] [--dirty] build vX.Y.Z
+//	article secrets push [WORKER...]
+//	article workers deploy [WORKER...]
+//	article build vX.Y.Z
 //
+// Every command takes --config-dir DIR; pushes, deploys and build take --dirty.
 // Flags may come before or after the command.
 package main
 
@@ -19,9 +24,14 @@ import (
 )
 
 const usage = `usage:
-  article [--config-dir DIR] config check
+  article config check                 check the files, secrets and what is deployed; changes nothing
+  article config push                  write the configuration to Workers KV
+  article config get PATH              print one value, such as customer.dev.runpod.endpoint
   article secret set [--customer NAME] SECRET
-  article [--config-dir DIR] [--dirty] build vX.Y.Z
+                                       store a secret in the credential store
+  article secrets push [WORKER...]     set the Workers' secrets from the credential store
+  article workers deploy [WORKER...]   generate the Workers' .toml files and deploy them
+  article build vX.Y.Z                 build and push the image, and record its tag
 
 --config-dir  the arti_config folder (default $ARTI_CONFIG_DIR, else arti_config beside the arti checkout)
 --dirty       run even if arti_config has uncommitted changes
@@ -55,6 +65,14 @@ func run(args []string) error {
 	switch {
 	case command == "config check" && len(words) == 2:
 		return configCheck(opt)
+	case command == "config push" && len(words) == 2:
+		return configPush(opt)
+	case command == "config get" && len(words) == 3:
+		return configGet(opt, words[2])
+	case command == "secrets push":
+		return secretsPush(opt, words[2:])
+	case command == "workers deploy":
+		return workersDeploy(opt, words[2:])
 	case command == "secret set" && len(words) == 3:
 		return secretSet(opt, words[2])
 	case len(words) == 2 && words[0] == "build":
