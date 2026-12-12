@@ -98,7 +98,7 @@ func checkHostname(file, host string) string {
 	return ""
 }
 
-// Get returns the non-secret value at a dotted path, such as operator.docker.image or
+// Get returns the non-secret value at a dotted path, such as operator.docker.latest or
 // customer.dev.runpod.endpoint, formatted as YAML (a scalar prints bare).
 func (c *Config) Get(path string) (string, error) {
 	parts := strings.Split(path, ".")

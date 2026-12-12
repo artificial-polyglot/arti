@@ -3,6 +3,8 @@ package main
 import (
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -16,43 +18,56 @@ var sharedSecrets = []string{
 	"SMTP_PASSWORD", "SMTP_SENDER_EMAIL", "SMTP_HOST_NAME", "SMTP_HOST_PORT",
 }
 
-// imageSet installs an image tag for each customer, or the one given by --customer: on RunPod the
+// imageSet installs each customer's image, or only the one given by --customer: on RunPod the
 // secrets, the endpoint's image and environment, and a restart of its workers; on Modal the
-// arti secret and a deploy (SPEC.md 3.6).  With no tag, it installs operator.yaml's docker.image.
+// arti secret and a deploy (SPEC.md 3.6).  Each customer runs its own tag (its file's image), so
+// dev, staging and production can differ.  A tag on the command line needs --customer; it is
+// installed, then written to that customer's file and committed in arti_config.
 func imageSet(opt options, args []string) error {
 	if len(args) > 1 {
-		return errors.New("usage: article image set [vX.Y.Z]")
+		return errors.New("usage: article image set [--customer NAME] [vX.Y.Z]")
+	}
+	newTag := ""
+	if len(args) == 1 {
+		newTag = args[0]
+		if !config.VersionPattern.MatchString(newTag) {
+			return fmt.Errorf("%q is not a version like v0.1.164", newTag)
+		}
+		if opt.customer == "" {
+			return errors.New("a tag changes one customer's image: give --customer NAME")
+		}
 	}
 	cfg, err := loadChecked(opt)
 	if err != nil {
 		return err
 	}
-	tag := cfg.Operator.Docker.Image
-	if len(args) == 1 {
-		tag = args[0]
-		if !config.VersionPattern.MatchString(tag) {
-			return fmt.Errorf("%q is not a version like v0.1.164", tag)
-		}
-		if tag != cfg.Operator.Docker.Image {
-			fmt.Printf("note: installing %s, not operator.yaml's %s\n", tag, cfg.Operator.Docker.Image)
-		}
-	}
-	image := cfg.Operator.Docker.Repository + ":" + tag
-	found, err := hubTagExists(cfg.Operator.Docker.Repository, tag, secret.Get("DOCKERHUB_TOKEN"))
-	if err != nil {
-		return fmt.Errorf("could not look up %s on Docker Hub: %w", image, err)
-	}
-	if !found {
-		return errors.New("not on Docker Hub: " + image)
-	}
+	repository := cfg.Operator.Docker.Repository
 
-	customers := cfg.Customers
+	customers := slices.Clone(cfg.Customers)
 	if opt.customer != "" {
 		i := slices.IndexFunc(customers, func(c config.Customer) bool { return c.Customer == opt.customer })
 		if i < 0 {
 			return errors.New("no customer " + opt.customer + " in arti_config/customers")
 		}
 		customers = customers[i : i+1]
+		if newTag != "" && newTag != customers[0].Image {
+			fmt.Printf("customer %s: changing image %s to %s\n", opt.customer, customers[0].Image, newTag)
+			customers[0].Image = newTag
+		}
+	}
+	checked := map[string]bool{}
+	for _, c := range customers {
+		if checked[c.Image] {
+			continue
+		}
+		found, err := hubTagExists(repository, c.Image, secret.Get("DOCKERHUB_TOKEN"))
+		if err != nil {
+			return fmt.Errorf("could not look up %s:%s on Docker Hub: %w", repository, c.Image, err)
+		}
+		if !found {
+			return fmt.Errorf("not on Docker Hub: %s:%s", repository, c.Image)
+		}
+		checked[c.Image] = true
 	}
 
 	// Every value is read before anything is changed, so a missing secret stops the whole run.
@@ -76,6 +91,7 @@ func imageSet(opt options, args []string) error {
 
 	var notes []string
 	for _, c := range customers {
+		image := repository + ":" + c.Image
 		fmt.Printf("customer %s: installing %s\n", c.Customer, image)
 		if slices.Contains(c.Platforms, "runpod") || slices.Contains(c.Platforms, "pod") {
 			note, err := runpodInstall(cfg, c, image, shared, dbpKeys[c.Customer])
@@ -95,7 +111,33 @@ func imageSet(opt options, args []string) error {
 	for _, note := range notes {
 		fmt.Println("note:", note)
 	}
+	if newTag != "" {
+		recordImage(cfg, opt.customer, newTag)
+	}
 	return nil
+}
+
+// recordImage writes tag as the customer's image in its file, and commits that file in
+// arti_config unless it already had other changes.  The image is installed by now, so a failure
+// is reported, not returned.
+func recordImage(cfg *config.Config, customer, tag string) {
+	path := config.CustomerPath(customer)
+	dirty, err := cfg.Uncommitted(path)
+	if err == nil {
+		err = config.SetValue(filepath.Join(cfg.Dir, path), tag, "image")
+	}
+	switch {
+	case err != nil:
+		fmt.Fprintf(os.Stderr, "installed, but could not set image in %s: %v\n", path, err)
+	case len(dirty) > 0:
+		fmt.Printf("image is now %s in %s; not committed, because the file had other changes\n", tag, path)
+	default:
+		if err := cfg.Commit(path, customer+" image "+tag); err != nil {
+			fmt.Fprintf(os.Stderr, "image is now %s in %s, but the commit failed: %v\n", tag, path, err)
+		} else {
+			fmt.Printf("image is now %s in %s, committed in arti_config (not pushed)\n", tag, path)
+		}
+	}
 }
 
 // containerEnv is the environment every customer's container gets, with values (Modal's arti

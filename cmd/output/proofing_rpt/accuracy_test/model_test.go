@@ -14,11 +14,9 @@ import (
 )
 
 const USERNAME = "GaryNTest"
-const INPUT_BUCKET = "arti-input"
-const OUTPUT_BUCKET = "arti-output"
+const OUTPUT_BUCKET = "arti-output" // read and written directly by these tests, not by a request
 const TEST_DATA = "accuracy_test_%s.json"
 const ACCURACY_TEST_DB = "ACCURACY_TEST.db"
-const APP_NAME = "/app/arti2"
 
 type testCase struct {
 	On             bool

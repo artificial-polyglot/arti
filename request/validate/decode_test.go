@@ -385,15 +385,17 @@ text_data:
 		}
 		return req, ValidateRequest(context.Background(), &req)
 	}
-	req, errs := read("s3://Input/F/audio/*.mp3", "s3://cust-input/F/text/*.usx")
+	req, errs := read("s3://Input/F/audio/*.mp3", "s3://Input/F/text/*.usx")
 	if len(errs) > 0 {
 		t.Fatalf("errors: %v", errs)
 	}
 	if req.AudioData.AWSS3 != "s3://cust-input/F/audio/*.mp3" || req.TextData.AWSS3 != "s3://cust-input/F/text/*.usx" {
 		t.Errorf("resolved to %q and %q", req.AudioData.AWSS3, req.TextData.AWSS3)
 	}
-	_, errs = read("s3://Input/F/audio/*.mp3", "s3://other-input/F/text/*.usx")
-	if !containsError(errs, "text_data.aws_s3: s3://other-input/F/text/*.usx: an s3:// path must start with") {
-		t.Errorf("errors: %v", errs)
+	for _, bucket := range []string{"other-input", "cust-input"} { // the job's own bucket is refused too
+		_, errs = read("s3://Input/F/audio/*.mp3", "s3://"+bucket+"/F/text/*.usx")
+		if !containsError(errs, "text_data.aws_s3: s3://"+bucket+"/F/text/*.usx: an s3:// path must start with") {
+			t.Errorf("%s: errors: %v", bucket, errs)
+		}
 	}
 }

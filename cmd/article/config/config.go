@@ -35,7 +35,7 @@ type Operator struct {
 
 type Docker struct {
 	Repository string `yaml:"repository"` // namespace/name on Docker Hub
-	Image      string `yaml:"image"`      // tag; build writes it
+	Latest     string `yaml:"latest"`     // the tag build last pushed; build writes it
 }
 
 type Cloudflare struct {
@@ -72,6 +72,7 @@ type Ntfy struct {
 type Customer struct {
 	File      string         `yaml:"-"` // the file's base name, such as dev.yaml
 	Customer  string         `yaml:"customer"`
+	Image     string         `yaml:"image"` // the tag image set installs for this customer
 	Hostnames []string       `yaml:"hostnames"`
 	Access    Access         `yaml:"access"`
 	Buckets   Buckets        `yaml:"buckets"`
@@ -107,6 +108,9 @@ type Config struct {
 	Operator  Operator
 	Customers []Customer // sorted by name
 }
+
+// CustomerPath is a customer file's path relative to the folder, as git and Commit take it.
+func CustomerPath(name string) string { return filepath.Join("customers", name+".yaml") }
 
 // OperatorFile is the path of operator.yaml in the folder.
 func (c *Config) OperatorFile() string { return filepath.Join(c.Dir, "operator.yaml") }
@@ -193,9 +197,8 @@ func (c *Config) Check() []string {
 	if op.Docker.Repository != "" && !repositoryPattern.MatchString(op.Docker.Repository) {
 		add("operator.yaml: docker.repository %q is not namespace/name", op.Docker.Repository)
 	}
-	need("docker.image", op.Docker.Image)
-	if op.Docker.Image != "" && !tagPattern.MatchString(op.Docker.Image) {
-		add("operator.yaml: docker.image %q is not a Docker tag", op.Docker.Image)
+	if op.Docker.Latest != "" && !tagPattern.MatchString(op.Docker.Latest) {
+		add("operator.yaml: docker.latest %q is not a Docker tag", op.Docker.Latest)
 	}
 	need("cloudflare.account_id", op.Cloudflare.AccountID)
 	need("cloudflare.kv_namespace_id", op.Cloudflare.KVNamespaceID)
@@ -235,6 +238,11 @@ func (c *Config) Check() []string {
 		}
 		if !namePattern.MatchString(name) {
 			add("%s: a customer name is lower case letters, digits and _, starting with a letter", file)
+		}
+		if cust.Image == "" {
+			add("%s: image is missing", file)
+		} else if !tagPattern.MatchString(cust.Image) {
+			add("%s: image %q is not a Docker tag", file, cust.Image)
 		}
 		if len(cust.Hostnames) == 0 {
 			add("%s: hostnames is empty", file)

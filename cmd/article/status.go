@@ -18,18 +18,18 @@ func status(opt options) error {
 	if err != nil {
 		return err
 	}
-	fmt.Printf("operator.yaml docker.image: %s:%s\n", cfg.Operator.Docker.Repository, cfg.Operator.Docker.Image)
+	fmt.Printf("last build: %s:%s\n", cfg.Operator.Docker.Repository, cfg.Operator.Docker.Latest)
 	rp := runpodClient{key: secret.Get("RUNPOD_API_KEY"), http: httpClient}
 	for _, c := range cfg.Customers {
 		if opt.customer != "" && c.Customer != opt.customer {
 			continue
 		}
-		fmt.Printf("\ncustomer %s\n", c.Customer)
+		fmt.Printf("\ncustomer %s, image %s\n", c.Customer, c.Image)
 		for _, h := range c.Hostnames {
 			fmt.Printf("  page      https://%s/\n", h)
 		}
 		if slices.Contains(c.Platforms, "runpod") || slices.Contains(c.Platforms, "pod") {
-			fmt.Printf("  runpod    %s\n", runpodStatus(rp, c.RunPod.Endpoint))
+			fmt.Printf("  runpod    %s\n", runpodStatus(rp, c.RunPod.Endpoint, cfg.Operator.Docker.Repository+":"+c.Image))
 		}
 		if slices.Contains(c.Platforms, "modal") {
 			fmt.Printf("  modal     %s\n", modalStatus(c.Modal.Environment))
@@ -38,13 +38,17 @@ func status(opt options) error {
 	return nil
 }
 
-func runpodStatus(rp runpodClient, endpoint string) string {
+// runpodStatus describes the endpoint, and says so when its image is not the customer's (want).
+func runpodStatus(rp runpodClient, endpoint, want string) string {
 	if rp.key == "" {
 		return "RUNPOD_API_KEY is not in the credential store"
 	}
 	var info endpointInfo
 	if err := rp.call(http.MethodGet, runpodAPI+"/serverless/"+endpoint, nil, &info); err != nil {
 		return "endpoint " + endpoint + ": " + err.Error()
+	}
+	if info.Image != want {
+		info.Image += " (NOT the customer's " + want + "; run article image set --customer)"
 	}
 	h, err := rp.health(endpoint)
 	if err != nil {

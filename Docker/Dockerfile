@@ -87,10 +87,9 @@ ENV FCBH_DATASET_LOG_FILE=${BASE}/arti.log
 ENV FCBH_DATASET_LOG_LEVEL=DEBUG
 # Cuda
 ENV PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
-# Buckets
-ENV FCBH_DATASET_IN_BUCKET=arti-input
-ENV FCBH_DATASET_IO_BUCKET=arti-output
-ENV FCBH_MODELS_BUCKET=arti-models
+# Buckets: none here.  Each job gets its customer's buckets (FCBH_DATASET_IN_BUCKET,
+# FCBH_DATASET_IO_BUCKET, FCBH_MODELS_BUCKET) from the run Worker: as the job's settings on RunPod
+# serverless and Modal, or in the pod's environment (cmd/article/SPEC.md 3.10).
 RUN mkdir -p "$FCBH_DATASET_DB" "$FCBH_DATASET_FILES" "$FCBH_DATASET_TMP"
 
 # Copy over python code

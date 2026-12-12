@@ -85,21 +85,31 @@ func TestCheckFindsProblems(t *testing.T) {
 	}
 }
 
-func TestSetImageKeepsLayout(t *testing.T) {
+func TestSetValueKeepsLayout(t *testing.T) {
 	dir := copyExample(t)
-	path := filepath.Join(dir, "operator.yaml")
-	before, _ := os.ReadFile(path)
-	if err := SetImage(path, "v9.8.7"); err != nil {
-		t.Fatal(err)
-	}
-	after, _ := os.ReadFile(path)
-	want := strings.Replace(string(before), "image: v0.1.160 ", "image: v9.8.7 ", 1)
-	if string(after) != want {
-		t.Errorf("SetImage changed more than the tag:\n%s", after)
+	for _, c := range []struct {
+		file, from, to string
+		keys           []string
+	}{
+		{"operator.yaml", "latest: v0.1.160 ", "latest: v9.8.7 ", []string{"docker", "latest"}},
+		{"customers/dev.yaml", "image: v0.1.160 ", "image: v9.8.7 ", []string{"image"}},
+	} {
+		path := filepath.Join(dir, c.file)
+		before, _ := os.ReadFile(path)
+		if err := SetValue(path, "v9.8.7", c.keys...); err != nil {
+			t.Fatal(err)
+		}
+		after, _ := os.ReadFile(path)
+		if want := strings.Replace(string(before), c.from, c.to, 1); string(after) != want {
+			t.Errorf("SetValue changed more than the tag in %s:\n%s", c.file, after)
+		}
 	}
 	cfg, err := Load(dir)
-	if err != nil || cfg.Operator.Docker.Image != "v9.8.7" {
-		t.Errorf("image = %q, err %v", cfg.Operator.Docker.Image, err)
+	if err != nil || cfg.Operator.Docker.Latest != "v9.8.7" || cfg.Customers[0].Image != "v9.8.7" {
+		t.Errorf("latest = %q, image = %q, err %v", cfg.Operator.Docker.Latest, cfg.Customers[0].Image, err)
+	}
+	if err := SetValue(filepath.Join(dir, "operator.yaml"), "x", "docker"); err == nil {
+		t.Error("SetValue on a mapping gave no error")
 	}
 }
 

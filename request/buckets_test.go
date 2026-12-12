@@ -24,9 +24,9 @@ func TestResolveBucket(t *testing.T) {
 		{path: "s3://Input/MyFolder/*.mp3", want: "s3://Input/MyFolder/*.mp3", keepWords: true},
 		{path: "", want: ""},
 		{path: "file:///tmp/x.db", want: "file:///tmp/x.db"},
-		// a real name equal to one of the job's buckets is accepted until stage 5, and resolving
-		// twice changes nothing
-		{path: "s3://cust-input/MyFolder/*.mp3", want: "s3://cust-input/MyFolder/*.mp3"},
+		// a real name is refused, even the job's own bucket
+		{path: "s3://cust-input/MyFolder/*.mp3", err: "must start with s3://Input/"},
+		{path: "s3://cust-input/MyFolder/*.mp3", err: "must start with s3://Input/", keepWords: true},
 		{path: "s3://other-input/MyFolder/*.mp3", err: "must start with s3://Input/"},
 		{path: "s3://input/MyFolder/*.mp3", err: "must start with s3://Input/"},
 		{path: "s3:///x", err: "must start with s3://Input/"},
@@ -49,8 +49,15 @@ func TestResolveBucketsWithoutJobBucket(t *testing.T) {
 	req := Request{}
 	req.AudioData.AWSS3 = "s3://Input/A/*.mp3"
 	req.TextData.AWSS3 = "s3://elsewhere/T/*.usx"
+	req.Compare.BaseDataset = "s3://elsewhere/base.db"
 	errs := ResolveBuckets(&req, func(string) string { return "" }, false)
-	if len(errs) != 2 || !strings.Contains(errs[0], "audio_data.aws_s3") || !strings.Contains(errs[0], "FCBH_DATASET_IN_BUCKET is not set") || !strings.Contains(errs[1], "text_data.aws_s3") {
+	if len(errs) != 3 || !strings.Contains(errs[0], "audio_data.aws_s3") || !strings.Contains(errs[0], "FCBH_DATASET_IN_BUCKET is not set") ||
+		!strings.Contains(errs[1], "text_data.aws_s3") || !strings.Contains(errs[2], "compare.base_dataset") {
 		t.Errorf("errors %q", errs)
+	}
+	req = Request{}
+	req.Compare.BaseDataset = "N2ATGMLT" // a dataset name, not a path, is left alone
+	if errs := ResolveBuckets(&req, jobBuckets, false); len(errs) != 0 || req.Compare.BaseDataset != "N2ATGMLT" {
+		t.Errorf("dataset name: %q, %q", errs, req.Compare.BaseDataset)
 	}
 }

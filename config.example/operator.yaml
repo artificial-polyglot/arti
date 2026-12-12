@@ -2,7 +2,7 @@
 # repository (arti_config, beside arti), and replace the example values.  Never put secret values here.
 docker:
   repository: garyngriswold/arti2
-  image: v0.1.160                      # the tag "image set" installs unless given one
+  latest: v0.1.160                     # the tag build last pushed; build writes it
 cloudflare:
   account_id: 0123abcd...
   kv_namespace_id: 89ab...             # the arti-config namespace

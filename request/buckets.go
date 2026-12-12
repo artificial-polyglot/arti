@@ -24,9 +24,8 @@ const s3Scheme = "s3://"
 // With keepWords (validate.wasm, which has no job), a word is accepted and left as it is.
 // Otherwise a word whose bucket is not set is an error.
 //
-// Until stage 5 (SPEC section 8) a real bucket name is also accepted when it equals one of the
-// job's own buckets, so the saved requests that name arti-input etc. still run.  Any other bucket
-// is an error, so a request can't reach a bucket the job wasn't given.
+// A real bucket name is always an error, even the job's own, so a request can only reach the
+// buckets the job was given, and the same request runs for any customer.
 func ResolveBucket(path string, lookup func(string) string, keepWords bool) (string, error) {
 	rest, ok := strings.CutPrefix(path, s3Scheme)
 	if !ok {
@@ -43,13 +42,6 @@ func ResolveBucket(path string, lookup func(string) string, keepWords bool) (str
 		}
 		return s3Scheme + name + "/" + key, nil
 	}
-	if bucket != "" {
-		for _, envName := range BucketWords {
-			if lookup(envName) == bucket {
-				return path, nil
-			}
-		}
-	}
 	return path, fmt.Errorf("%s: an s3:// path must start with s3://Input/, s3://Output/ or s3://Models/", path)
 }
 
@@ -64,6 +56,7 @@ func ResolveBuckets(req *Request, lookup func(string) string, keepWords bool) []
 		{"database.aws_s3", &req.Database.AWSS3},
 		{"audio_data.aws_s3", &req.AudioData.AWSS3},
 		{"text_data.aws_s3", &req.TextData.AWSS3},
+		{"compare.base_dataset", &req.Compare.BaseDataset},
 	} {
 		resolved, err := ResolveBucket(*field.path, lookup, keepWords)
 		if err != nil {

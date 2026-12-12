@@ -13,7 +13,7 @@ dataset_name: N1SKNSEC
 username: GaryNTest
 language_iso: skn
 database:
-    aws_s3: s3://arti-output/GaryNTest/N1SKNSEC/arti/00007/database/N1SKNSEC.db
+    aws_s3: s3://Output/GaryNTest/N1SKNSEC/arti/00007/database/N1SKNSEC.db
 output:
     timestamp_data: true
 `

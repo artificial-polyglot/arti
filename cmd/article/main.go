@@ -34,7 +34,8 @@ const usage = `usage:
   article secrets push [WORKER...]     set the Workers' secrets from the credential store
   article workers deploy [WORKER...]   generate the Workers' .toml files and deploy them
   article build vX.Y.Z                 build and push the image, and record its tag
-  article image set [vX.Y.Z]           install the image (default docker.image) on RunPod and Modal
+  article image set [vX.Y.Z]           install each customer's image on RunPod and Modal; a tag
+                                       needs --customer, and is written to that customer's file
   article status                       each customer's pages, images, and running jobs
 
 --config-dir  the arti_config folder (default $ARTI_CONFIG_DIR, else arti_config beside the arti checkout)

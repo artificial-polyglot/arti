@@ -1,14 +1,11 @@
-////go:build runpod
-// The //go is preventing compilation, because this test submits jobs to runpod, which costs money
-// To turn it on change the // to ///
-
 package accuracy
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"testing"
 
-	"github.com/artificial-polyglot/arti/cmd/dispatch/runpod"
 	"github.com/artificial-polyglot/arti/request"
 	"github.com/artificial-polyglot/arti/tests"
 	"gopkg.in/yaml.v3"
@@ -21,15 +18,21 @@ func TestDebugLocally(t *testing.T) {
 	tests.DirectSqlTest(yamlString, []tests.SqliteTest{}, t)
 }
 
-/*
-This test generates a yaml file for a run, and generates a shell file that will submit it to
-*/
-func TestRunOnRunpod(t *testing.T) {
-	tests := retrieveTestCases()
-	for _, tst := range tests {
+// TestWriteRequests writes a request file for each test case that is on, into
+// $FCBH_DATASET_TMP/accuracy_test/, to submit from the run page.  Jobs are no longer submitted from
+// the command line: the run page gives each job its customer's buckets (cmd/article/SPEC.md 3.8).
+func TestWriteRequests(t *testing.T) {
+	dir := filepath.Join(os.Getenv("FCBH_DATASET_TMP"), "accuracy_test")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, tst := range retrieveTestCases() {
 		if tst.On {
-			yamlString := CreateYaml(tst)
-			SubmitToRunpod(APP_NAME, tst.MediaId, yamlString)
+			path := filepath.Join(dir, tst.MediaId+".yaml")
+			if err := os.WriteFile(path, []byte(CreateYaml(tst)), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			fmt.Println("wrote", path)
 		}
 	}
 }
@@ -44,8 +47,8 @@ func CreateYaml(test testCase) string {
 	req.NotifyOk = []string{"ntfy/arti2"}
 	req.NotifyErr = []string{"ntfy/arti2"}
 	req.Testament = test.Testament
-	req.Database.AWSS3 = "s3://" + OUTPUT_BUCKET + "/" + test.SetupDBOutput
-	req.AudioData.AWSS3 = fmt.Sprintf("s3://%s/%s/%s", INPUT_BUCKET, test.MediaName, test.AudioFilesKey)
+	req.Database.AWSS3 = "s3://Output/" + test.SetupDBOutput
+	req.AudioData.AWSS3 = fmt.Sprintf("s3://Input/%s/%s", test.MediaName, test.AudioFilesKey)
 	//	req.AudioProof.HTMLReport = true
 	//req.Compare.HTMLReport = true
 	//req.Compare.CompareSettings.LowerCase = true
@@ -60,22 +63,4 @@ func CreateYaml(test testCase) string {
 		exit(err)
 	}
 	return string(bytes)
-}
-
-func SubmitToRunpod(appName string, mediaId string, yamlString string) {
-	client, err := runpod.New()
-	if err != nil {
-		exit(err)
-	}
-
-	jobID, err := client.Submit(appName, yamlString)
-	if err != nil {
-		exit(err)
-	}
-	fmt.Printf("submitted job %s\n", jobID)
-
-	err = runpod.Notify(fmt.Sprintf("Task %s submitted job: %s", mediaId, jobID))
-	if err != nil {
-		exit(err)
-	}
 }

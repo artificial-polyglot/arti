@@ -1,23 +1,14 @@
 ### Modal.com Service
 
-# Comand to build Docker
+`arti_modal.py` is the Modal app `arti`.  `article image set` deploys it into each customer's
+Modal environment, and the run page submits jobs to its `submit` web endpoint
+(cmd/article/SPEC.md 3.6 and O5).  Jobs are no longer started from the command line.
 
-Docker/build_image.sh v0.1.147
-
-# Command to run_modal.sh
-
-ARTI_REGISTRY_SECRET=docker_account \
-    ARTI_IMAGE=garyngriswold/arti2:v0.1.xxx \
-    cmd/dispatch/modal/run_modal.sh ~/arti2/request.yaml
-
-# Running a Modal Commnd that requires API keys
+# Running a Modal command that requires API keys
 
 cd "$GOPROJ" && MODAL_TOKEN_ID=$(go run ./utility/secret/arti_secret \
     MODAL_TOKEN_ID) MODAL_TOKEN_SECRET=$(go run ./utility/secret/arti_secret MODAL_TOKEN_SECRET) modal app list
 
+# Logs of the deployed app
 
-# Command to install secrets in modal
-
-cd "$GOPROJ" && s() { go run ./utility/secret/arti_secret "$1"; } && \
-    modal secret create arti --force \
-    S3_ACCESS_KEY_ID="$(s S3_ACCESS_KEY_ID)"
+modal app logs arti --env main --since 6h --timestamps

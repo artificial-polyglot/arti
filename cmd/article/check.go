@@ -23,14 +23,25 @@ func configCheck(opt options) error {
 	if secret.Get("DOCKERHUB_TOKEN") == "" {
 		fmt.Println("note: DOCKERHUB_TOKEN is not in the credential store; build will use docker's own login")
 	}
-	if cfg.Operator.Docker.Repository != "" && cfg.Operator.Docker.Image != "" {
-		exists, err := hubTagExists(cfg.Operator.Docker.Repository, cfg.Operator.Docker.Image, secret.Get("DOCKERHUB_TOKEN"))
-		switch {
-		case err != nil:
-			problems = append(problems, "could not check Docker Hub: "+err.Error())
-		case !exists:
-			problems = append(problems, fmt.Sprintf("docker.image %s is not on Docker Hub in %s",
-				cfg.Operator.Docker.Image, cfg.Operator.Docker.Repository))
+	// Each customer's image, and the last build, must be on Docker Hub.
+	tags := map[string]string{}
+	if cfg.Operator.Docker.Latest != "" {
+		tags[cfg.Operator.Docker.Latest] = "operator.yaml docker.latest"
+	}
+	for _, c := range cfg.Customers {
+		if c.Image != "" {
+			tags[c.Image] = c.File + " image"
+		}
+	}
+	if cfg.Operator.Docker.Repository != "" {
+		for tag, where := range tags {
+			exists, err := hubTagExists(cfg.Operator.Docker.Repository, tag, secret.Get("DOCKERHUB_TOKEN"))
+			switch {
+			case err != nil:
+				problems = append(problems, "could not check Docker Hub: "+err.Error())
+			case !exists:
+				problems = append(problems, fmt.Sprintf("%s %s is not on Docker Hub in %s", where, tag, cfg.Operator.Docker.Repository))
+			}
 		}
 	}
 	for _, w := range workers {

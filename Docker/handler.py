@@ -13,18 +13,22 @@ BUCKET_SETTINGS = ("FCBH_DATASET_IN_BUCKET", "FCBH_DATASET_IO_BUCKET", "FCBH_MOD
 
 def job_env(settings):
     """The environment for the program: the container's, with the job's bucket settings.
-    A job without settings keeps the buckets the Dockerfile sets (until stage 5)."""
+    The image sets no buckets, so a job must bring all three: in its settings (serverless and
+    Modal), or already in the container's environment (a pod).  Otherwise it is refused now,
+    not part way through the run."""
     env = dict(os.environ)
-    if settings is None:
-        return env
-    if not isinstance(settings, dict):
-        raise ValueError("settings must be an object")
-    for name, value in settings.items():
-        if name not in BUCKET_SETTINGS:
-            raise ValueError(f"settings may not set {name}; only {', '.join(BUCKET_SETTINGS)}")
-        if not isinstance(value, str) or value == "":
-            raise ValueError(f"settings.{name} must be a bucket name")
-        env[name] = value
+    if settings is not None:
+        if not isinstance(settings, dict):
+            raise ValueError("settings must be an object")
+        for name, value in settings.items():
+            if name not in BUCKET_SETTINGS:
+                raise ValueError(f"settings may not set {name}; only {', '.join(BUCKET_SETTINGS)}")
+            if not isinstance(value, str) or value == "":
+                raise ValueError(f"settings.{name} must be a bucket name")
+            env[name] = value
+    missing = [name for name in BUCKET_SETTINGS if not env.get(name)]
+    if missing:
+        raise ValueError(f"the job has no buckets ({', '.join(missing)}); submit it from the run page")
     return env
 
 def handler(job):

@@ -17,7 +17,7 @@ import (
 const localImage = "arti2"
 
 // build builds the image, refuses to push it if it holds secret files, pushes it as
-// repository:version, writes version to docker.image in operator.yaml and commits that change in
+// repository:version, writes version to docker.latest in operator.yaml and commits that change in
 // arti_config (SPEC.md section 3.7).  It replaces Docker/build_image.sh.
 func build(opt options, version string) error {
 	if !config.VersionPattern.MatchString(version) {
@@ -73,23 +73,24 @@ func build(opt options, version string) error {
 	}
 
 	// Record the tag in arti_config.  The image is already pushed, so a failure here is reported,
-	// and the operator sets docker.image by hand.
+	// and the operator sets docker.latest by hand.
 	operatorDirty, err := cfg.Uncommitted("operator.yaml")
 	if err == nil {
-		err = config.SetImage(cfg.OperatorFile(), version)
+		err = config.SetValue(cfg.OperatorFile(), version, "docker", "latest")
 	}
 	switch {
 	case err != nil:
-		fmt.Fprintln(os.Stderr, "pushed, but could not set docker.image in operator.yaml:", err)
+		fmt.Fprintln(os.Stderr, "pushed, but could not set docker.latest in operator.yaml:", err)
 	case len(operatorDirty) > 0:
-		fmt.Println("docker.image is now", version, "in operator.yaml; not committed, because operator.yaml had other changes")
+		fmt.Println("docker.latest is now", version, "in operator.yaml; not committed, because operator.yaml had other changes")
 	default:
 		if err := cfg.Commit("operator.yaml", "image "+version); err != nil {
-			fmt.Fprintln(os.Stderr, "docker.image is now", version, "in operator.yaml, but the commit failed:", err)
+			fmt.Fprintln(os.Stderr, "docker.latest is now", version, "in operator.yaml, but the commit failed:", err)
 		} else {
-			fmt.Println("docker.image is now", version, "and committed in arti_config (not pushed)")
+			fmt.Println("docker.latest is now", version, "and committed in arti_config (not pushed)")
 		}
 	}
+	fmt.Println("install it with: article image set", version, "--customer NAME")
 	notify("Build " + version + " finished")
 	return nil
 }

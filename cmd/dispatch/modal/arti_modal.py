@@ -2,37 +2,30 @@
 
 The image's /app/arti2 binary does the work, exactly as RunPod's handler.py runs it; this
 file only tells Modal which image, GPU, CPU and memory to use and hands the binary the request.
-Start a run with run_modal.sh (next to this file), which supplies the Modal token from the
-Keychain:
 
-    cmd/dispatch/modal/run_modal.sh ~/arti2/P2LBEBTI_modal.yaml
+The run page (web-cloudflare/runner) starts runs through submit, a web endpoint of the deployed
+app, passing the customer's buckets as settings.  `article image set` deploys this file into
+each customer's Modal environment with that customer's image tag, and writes the Modal secrets
+below (cmd/article/SPEC.md 3.6, O5).  A deployed app keeps the image it was deployed with, so
+deploying again is how a new tag reaches the customer's runs.
 
-The runner web page (web-cloudflare/runner) starts runs through submit, a web endpoint of the
-deployed app.  Deploy it with modal_deploy.sh, giving the image tag: a deployed app keeps the image
-it was deployed with, so deploying again is how a new build reaches the web page's runs.
+Settings, read from the environment when the app is deployed (image set passes them):
 
-    cmd/dispatch/modal/modal_deploy.sh v0.1.152
-
-Settings, read from the environment when the run starts or the app is deployed (run_modal.sh and
-modal_deploy.sh pass them through):
-
-    ARTI_IMAGE            Docker image to run (required), e.g. garyngriswold/arti2:v0.1.143
+    ARTI_IMAGE            Docker image to run (required), e.g. garyngriswold/arti2:v0.1.164
     ARTI_MODAL_GPU        Modal GPU type (default RTX-PRO-6000, the full 96 GB card)
-    ARTI_REGISTRY_SECRET  name of a Modal secret holding the Docker Hub login, needed only once
+    ARTI_REGISTRY_SECRET  name of a Modal secret holding the Docker Hub login, needed only while
                           the repository is private (unset: the image is pulled without a login)
 
-Modal secrets, created once (modal secret create, or the dashboard's Secrets page):
+Modal secrets, in each customer's environment:
 
-    arti       the variables RunPod's console sets for the container: S3_ACCESS_KEY_ID,
-               S3_SECRET_ACCESS_KEY, S3_ENDPOINT_URL, S3_REGION, NTFY_API_TOKEN, SMTP_PASSWORD,
-               SMTP_SENDER_EMAIL, SMTP_HOST_NAME, SMTP_HOST_PORT, FCBH_DBP_KEY
-    docker_account  (private repository only) REGISTRY_USERNAME and REGISTRY_PASSWORD, a Docker Hub
-               read-only access token; then set ARTI_REGISTRY_SECRET=docker_account
+    arti            S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY, S3_ENDPOINT_URL, S3_REGION,
+                    NTFY_API_TOKEN, SMTP_PASSWORD, SMTP_SENDER_EMAIL, SMTP_HOST_NAME,
+                    SMTP_HOST_PORT and the customer's FCBH_DBP_KEY
+    docker_account  REGISTRY_USERNAME and REGISTRY_PASSWORD, a Docker Hub read-only access token
 """
 
 import os
 import subprocess
-from pathlib import Path
 
 import modal
 
@@ -54,7 +47,7 @@ image = (
         IMAGE, secret=modal.Secret.from_name(REGISTRY_SECRET) if REGISTRY_SECRET else None
     )
     if IMAGE
-    else modal.Image.debian_slim()  # never run: main() stops first when ARTI_IMAGE is not set
+    else modal.Image.debian_slim()  # never deployed: image set always sets ARTI_IMAGE
 )
 
 
@@ -65,18 +58,22 @@ BUCKET_SETTINGS = ("FCBH_DATASET_IN_BUCKET", "FCBH_DATASET_IO_BUCKET", "FCBH_MOD
 
 def job_env(settings):
     """The environment for the program: the container's, with the job's bucket settings.
-    A job without settings keeps the buckets the Dockerfile sets (until stage 5)."""
+    The image sets no buckets, so a job must bring all three: in its settings (serverless and
+    Modal), or already in the container's environment (a pod).  Otherwise it is refused now,
+    not part way through the run."""
     env = dict(os.environ)
-    if settings is None:
-        return env
-    if not isinstance(settings, dict):
-        raise ValueError("settings must be an object")
-    for name, value in settings.items():
-        if name not in BUCKET_SETTINGS:
-            raise ValueError(f"settings may not set {name}; only {', '.join(BUCKET_SETTINGS)}")
-        if not isinstance(value, str) or value == "":
-            raise ValueError(f"settings.{name} must be a bucket name")
-        env[name] = value
+    if settings is not None:
+        if not isinstance(settings, dict):
+            raise ValueError("settings must be an object")
+        for name, value in settings.items():
+            if name not in BUCKET_SETTINGS:
+                raise ValueError(f"settings may not set {name}; only {', '.join(BUCKET_SETTINGS)}")
+            if not isinstance(value, str) or value == "":
+                raise ValueError(f"settings.{name} must be a bucket name")
+            env[name] = value
+    missing = [name for name in BUCKET_SETTINGS if not env.get(name)]
+    if missing:
+        raise ValueError(f"the job has no buckets ({', '.join(missing)}); submit it from the run page")
     return env
 
 
@@ -121,16 +118,3 @@ def submit(body: dict) -> dict:
         return {"error": str(err)}
     call = run.spawn(request_yaml, body.get("app_name", "/app/arti2"), settings)
     return {"id": call.object_id}
-
-
-@app.local_entrypoint()
-def main(yaml: str, app_name: str = "/app/arti2"):
-    if not IMAGE:
-        raise SystemExit("ARTI_IMAGE is not set, e.g. ARTI_IMAGE=garyngriswold/arti2:v0.1.143")
-    request_yaml = Path(yaml).expanduser().read_text()
-    print(f"running {Path(yaml).name} on Modal: {IMAGE}, {GPU}, {CPU:g} cores, memory {MEMORY} MiB")
-    # spawn, not remote: a remote call is cancelled if this local process stops or loses its
-    # connection (the Mac sleeping, a network change), which cancelled two N2MGUPNG runs.  A spawned
-    # call in a detached app runs to the end on its own; get() only waits for its output.
-    call = run.spawn(request_yaml, app_name)
-    print(call.get())

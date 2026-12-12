@@ -11,11 +11,15 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-var imageLine = regexp.MustCompile(`^(\s*image:\s*)("[^"]*"|'[^']*'|[^\s#]+)`)
-
-// SetImage writes tag as docker.image in the operator file at path, changing only that value, so
-// the file's comments and layout are kept.
-func SetImage(path, tag string) error {
+// SetValue writes value at the mapping path keys (such as docker, latest) in the YAML file at
+// path, changing only that value, so the file's comments and layout are kept.  The key must be on
+// a line of its own with a plain scalar value.
+func SetValue(path, value string, keys ...string) error {
+	if len(keys) == 0 {
+		return errors.New("SetValue needs a key")
+	}
+	dotted := strings.Join(keys, ".")
+	line := regexp.MustCompile(`^(\s*` + regexp.QuoteMeta(keys[len(keys)-1]) + `:\s*)("[^"]*"|'[^']*'|[^\s#]+)`)
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return err
@@ -24,16 +28,16 @@ func SetImage(path, tag string) error {
 	if err := yaml.Unmarshal(data, &root); err != nil {
 		return fmt.Errorf("%s: %w", path, err)
 	}
-	node := find(&root, "docker", "image")
-	if node == nil {
-		return fmt.Errorf("%s has no docker.image to set", path)
+	node := find(&root, keys...)
+	if node == nil || node.Kind != yaml.ScalarNode {
+		return fmt.Errorf("%s has no %s to set", path, dotted)
 	}
 	lines := bytes.Split(data, []byte("\n"))
 	i := node.Line - 1
-	if i < 0 || i >= len(lines) || !imageLine.Match(lines[i]) {
-		return errors.New("docker.image in " + path + " is not on a line of its own (image: TAG)")
+	if i < 0 || i >= len(lines) || !line.Match(lines[i]) {
+		return fmt.Errorf("%s in %s is not on a line of its own (%s: VALUE)", dotted, path, keys[len(keys)-1])
 	}
-	lines[i] = imageLine.ReplaceAll(lines[i], []byte("${1}"+tag))
+	lines[i] = line.ReplaceAll(lines[i], []byte("${1}"+value))
 	return os.WriteFile(path, bytes.Join(lines, []byte("\n")), 0o644)
 }
 

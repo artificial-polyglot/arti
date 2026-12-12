@@ -20,7 +20,7 @@ dataset_name: N2ATGMLT
 username: GaryNTest
 language_iso: atg
 database:
-    aws_s3: s3://arti-output/GaryNTest/N2ATGMLT/arti/00001/database/N2ATGMLT.db
+    aws_s3: s3://Output/GaryNTest/N2ATGMLT/arti/00001/database/N2ATGMLT.db
 output:
     compare_report: true
 `

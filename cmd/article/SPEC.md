@@ -123,7 +123,7 @@ ntfy:
 | Field | Meaning | Outputs |
 |---|---|---|
 | `docker.repository` | Docker Hub repository of the image | O4 image, O5 `ARTI_IMAGE`, used by `build` |
-| `docker.image` | Image tag to install; `build` writes it | O4 image, O5 `ARTI_IMAGE` |
+| `docker.latest` | The tag `build` last pushed; `build` writes it | `status`; a reminder of the newest tag |
 | `cloudflare.account_id` | Cloudflare account | O2 `account_id`; used by every Cloudflare API call |
 | `cloudflare.kv_namespace_id` | The `arti-config` namespace | O2 KV binding; `config push` writes to it |
 | `storage.endpoint` | S3 API endpoint of R2 (or S3) | O1 `operator`; O4 and O5 `S3_ENDPOINT_URL` |
@@ -140,6 +140,7 @@ ntfy:
 
 ```yaml
 customer: dev                          # must match the file name
+image: v0.1.164                        # the tag image set installs; image set vX.Y.Z --customer dev writes it
 hostnames: [run.arti2.workers.dev, view.arti2.workers.dev]
 access:                                # who may sign in; any one rule admits a person
   emails: [reviewer1@example.org]
@@ -160,6 +161,7 @@ modal:
 | Field | Meaning | Outputs |
 |---|---|---|
 | `customer` | The customer's name, and the prefix of their secrets | O1 key names; O4 secret names; O6 pod names; O7 group name |
+| `image` | The image tag this customer runs; customers may differ, so dev, staging and production are customers on their own versions | O4 image, O5 `ARTI_IMAGE`; `image set` writes it |
 | `hostnames` | The run and view pages' hostnames | O1 `host:` keys; O2 routes; O7 application domains |
 | `access.emails`, `access.email_domains`, `access.idp_groups` | Who may sign in | O7 group rules |
 | `buckets.input`, `.output`, `.models` | The customer's three buckets | O1 `customer:`; O6 `settings` |
@@ -280,27 +282,30 @@ needs "Access: Apps and Policies, edit".
 
 ### 3.6 Installing an image (`image set`)
 
-- Checks that the tag is on Docker Hub.
+- Each customer runs its own tag, its file's `image`.  With no tag, `image set` installs each
+  customer's recorded tag (or only `--customer`'s), which also repairs an endpoint changed by
+  hand.  A tag on the command line needs `--customer`, so one command never moves every
+  customer, production included; it is installed, then written to that customer's file and
+  committed in `arti_config` (not committed if the file already had changes).
+- Checks that each tag is on Docker Hub.
 - **RunPod**: writes the customer's container secrets as RunPod secrets named `<c>_NAME`, then
   sets the customer's endpoint's image and environment (O4).  Workers already
   started keep their old image, so `image set` sets the endpoint's maximum and minimum workers to
-  0, waits until RunPod reports none, and restores them, as `runpod_set_image.sh` does.  If a job
+  0, waits until RunPod reports none, and restores them.  If a job
   is running, it leaves the workers alone and says so.
 - **Modal**: updates the `arti` secret in the customer's environment (through a file only the
   operator can read, so no value is on a command line), writes the `modal.registry_secret`
   secret from `REGISTRY_USERNAME` and `REGISTRY_PASSWORD` if they are stored or else checks that
   it exists, then deploys the app there with the image tag (`modal deploy --env <environment>`,
   O5).
-- With no tag it installs `docker.image`; a tag given (a rollback, say) is installed without
-  changing `operator.yaml`.  `--customer` limits it to one customer.  Every secret is read
-  before anything changes, so a missing one stops the whole run.
+- Every secret is read before anything changes, so a missing one stops the whole run.
   The first deploy prints the submit URL, which the operator puts in `modal.submit_url`.
 
 ### 3.7 Building (`build vX.Y.Z`)
 
-Builds and pushes the image, as `Docker/build_image.sh` does, posts a message to
-`ntfy.build_topic`, and writes the tag to `docker.image` in `operator.yaml`, committing that
-change in `arti_config` (section 2.1).
+Builds and pushes the image, posts a message to `ntfy.build_topic`, and writes the tag to
+`docker.latest` in `operator.yaml`, committing that change in `arti_config` (section 2.1).  It
+installs nothing: `image set vX.Y.Z --customer <c>` moves a customer to the new tag.
 
 - It refuses a tag that is not `vX.Y.Z`, or that is already on Docker Hub, so a tag an endpoint
   runs is never overwritten.
@@ -330,8 +335,8 @@ reads the request (section 3.9).
 ### 3.9 Bucket names in requests
 
 A request never names a real bucket.  Every `s3://` path in it (`audio_data`, `text_data`,
-`database` and any other) starts with one of three bucket words, the names the viewer's tabs
-already use:
+`database` and `compare.base_dataset`) starts with one of three bucket words, the names the
+viewer's tabs already use:
 
 | In the request | arti reads it from | Set from |
 |---|---|---|
@@ -352,18 +357,18 @@ already use:
 - The validation in `validate.wasm` and the controller accepts the three words and refuses other
   bucket names, so the run page reports the error before upload.
 
-Existing requests that name `arti-input`, `arti-output` or `arti-models` are accepted from
-stage 3 until stage 5 (section 8) if the name equals the job's own bucket for that word.  Once
-the saved requests and templates are converted, that allowance is removed.
+A real bucket name is refused even when it is the job's own bucket.  (From stage 3 to stage 5
+the job's own bucket was accepted, so the saved requests kept running while they were
+converted.)
 
 ### 3.10 Bucket names in the container
 
 `Docker/handler.py`, and the `run` function in `arti_modal.py`, set `FCBH_DATASET_IN_BUCKET`,
 `FCBH_DATASET_IO_BUCKET` and `FCBH_MODELS_BUCKET` from the job's `settings` before starting the
 program.  They accept only those three names; any other key is an error, so a job's input can't
-change anything else about the container.  From stage 5 (section 8) the Dockerfile no longer sets
-them, so a job without settings fails at once instead of writing to a default bucket.  Until
-then the run Worker sends no settings, and the Dockerfile's values are used.
+change anything else about the container.  The Dockerfile does not set them, so a job that
+brings none of them (no `settings`, and not a pod, whose environment has them, 3.11) is refused
+at once instead of writing to a default bucket.
 
 Secrets never travel in a job's input, because RunPod keeps each job's input and shows it in its
 console and API.
@@ -430,7 +435,7 @@ RunPod's Secrets page.
 |---|---|---|
 | RunPod secrets | `S3_*`, `NTFY_API_TOKEN`, `SMTP_*`, shared by every endpoint | the operator's secrets |
 | | `<c>_FCBH_DBP_KEY` | `<c>/FCBH_DBP_KEY` |
-| Endpoint image | `<repository>:<image>` | `docker.repository`, `docker.image` |
+| Endpoint image | `<repository>:<image>` | `docker.repository`, the customer's `image` |
 | Endpoint environment | `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `NTFY_API_TOKEN` | references to the shared secrets |
 | | `S3_ENDPOINT_URL`, `S3_REGION` | `storage.endpoint`, `storage.region` |
 | | `SMTP_PASSWORD`, `SMTP_SENDER_EMAIL`, `SMTP_HOST_NAME`, `SMTP_HOST_PORT` | references to the shared secrets |
@@ -445,7 +450,7 @@ environment has its own `arti` secret and `arti` app.
 |---|---|---|
 | Secret `arti` | the same variables as O4's endpoint environment, with their values | as O4 |
 | Secret `docker_account` | `REGISTRY_USERNAME`, `REGISTRY_PASSWORD` | operator secrets, once the repository is private |
-| App `arti`, at deploy | `ARTI_IMAGE` | `docker.repository`, `docker.image` |
+| App `arti`, at deploy | `ARTI_IMAGE` | `docker.repository`, the customer's `image` |
 | | `ARTI_MODAL_GPU` | `modal.gpu` |
 | | `ARTI_REGISTRY_SECRET` | `modal.registry_secret` |
 
@@ -476,7 +481,8 @@ Written by `access push` (section 3.5).
 | Where | Value | From |
 |---|---|---|
 | Docker Hub | `<repository>:<tag>` | `build vX.Y.Z` |
-| `operator.yaml` | `docker.image` | `build` writes it back |
+| `operator.yaml` | `docker.latest` | `build` writes it back |
+| `customers/<c>.yaml` | `image` | `image set vX.Y.Z --customer <c>` writes it back |
 | `Docker/Dockerfile` | no bucket names: the three `FCBH_*_BUCKET` lines are removed | (section 3.10) |
 
 ### O9. The run page
@@ -620,7 +626,8 @@ accepted until then.
 - `article` itself: finding the config folder (section 2.1), reading the YAML strictly, the
   credential store, and `secret set`.
 - `config check` for `operator.yaml` (3.1).
-- `build vX.Y.Z` (3.7), which writes `docker.image` and commits it in `arti_config`.
+- `build vX.Y.Z` (3.7), which writes the tag (then `docker.image`, now `docker.latest`) and
+  commits it in `arti_config`.
 - `arti_config` with `operator.yaml` and `customers/dev.yaml`, and `config.example/` in arti.
 - Retires `Docker/build_image.sh`.  Images are still installed with `runpod_set_image.sh` and
   `modal_deploy.sh`.
@@ -672,6 +679,14 @@ accepted until then.
 - Then the stage 3 compatibility is removed: the saved requests and templates are converted, a
   real bucket name is refused, and the Dockerfile's `FCBH_*_BUCKET` lines are deleted, so a job
   without `settings` fails at once.  The retired command-line submission is deleted.
+- Done in that step: `compare.base_dataset` is checked and resolved like the other `s3://`
+  paths; `handler.py` and `arti_modal.py` refuse a job that brings no buckets; the request YAML
+  in `tests/` and the report tests uses the bucket words; `cmd/dispatch/runpod/` and
+  `run_modal.sh` are deleted, and the accuracy test writes request files for the run page
+  instead of submitting them.
+- Each customer's image tag moves from `operator.yaml` to its own file (`image`, 2.3, 3.6), so
+  dev, staging and production can run different versions; `operator.yaml` keeps only
+  `docker.latest`, the last build.  `status` flags an endpoint not on its customer's tag.
 - Test: submit from the run page to each platform, with an upload and with a saved request; a
   request naming a real bucket is refused by the page and by arti.
 - After stage 5, someone installing arti from GitHub copies `config.example/` to a private
