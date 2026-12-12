@@ -16,12 +16,12 @@ notify_err: [ntfy/arti2]
 output:
   csv: yes
 database:
-  aws_s3: s3://arti-output/Tests/15a_mms_asr/arti/00001/database/15a_mms_asr_audio.db
+  aws_s3: s3://Output/Tests/15a_mms_asr/arti/00001/database/15a_mms_asr_audio.db
 testament:
   nt: yes
 compare:
   html_report: yes
-  base_dataset: s3://arti-output/Tests/15a_mms_asr/arti/00001/database/15a_mms_asr.db
+  base_dataset: s3://Output/Tests/15a_mms_asr/arti/00001/database/15a_mms_asr.db
   compare_settings: 
     lower_case: y
     remove_prompt_chars: y

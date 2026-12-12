@@ -20,12 +20,12 @@ testament:
     nt: true
     ot: true
 #database:
-#    aws_s3: s3://arti-output/GaryNTest/N1SKNSEC/arti/00003/database/N1SKNSEC.db
+#    aws_s3: s3://Output/GaryNTest/N1SKNSEC/arti/00003/database/N1SKNSEC.db
 audio_data:
-    aws_s3: s3://arti-input/N2TTS_ISan/*.mp3
+    aws_s3: s3://Input/N2TTS_ISan/*.mp3
 text_data:
     file: /Users/gary/arti2/laobible/LAO_BIBLE.json
-#    aws_s3: s3://arti-input/N2TTS_ISan/*.json
+#    aws_s3: s3://Input/N2TTS_ISan/*.json
 timestamps:
     mms_align: true
 training:

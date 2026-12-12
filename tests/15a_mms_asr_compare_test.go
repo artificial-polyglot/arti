@@ -18,7 +18,7 @@ text_data:
   bible_brain:
     text_usx_edit: yes
 audio_data:
-  aws_s3: s3://arti-input/15a_mms_asr_compare_test_data/*.mp3
+  aws_s3: s3://Input/15a_mms_asr_compare_test_data/*.mp3
 timestamps:
   mms_align: yes
   bible_brain: no # bible_brain does not return filenames

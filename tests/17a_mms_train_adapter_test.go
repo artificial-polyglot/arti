@@ -16,9 +16,9 @@ output:
 testament:
   nt_books: [3JN] # All of 1JN,2JN,3JN,JUD are available
 database:
-  aws_s3: s3://arti-input/17a_mms_adapter_test_data/17a_mms_adapter.db
+  aws_s3: s3://Input/17a_mms_adapter_test_data/17a_mms_adapter.db
 audio_data:
-  aws_s3: s3://arti-input/17a_mms_adapter_test_data/*.mp3
+  aws_s3: s3://Input/17a_mms_adapter_test_data/*.mp3
 training:
   redo_training: yes
   mms_adapter:
@@ -63,9 +63,9 @@ output:
   csv: yes
   sqlite: yes
 text_data:
-  aws_s3: s3://arti-input/17a_mms_adapter_test_data/*.SFM
+  aws_s3: s3://Input/17a_mms_adapter_test_data/*.SFM
 audio_data:
-  aws_s3: s3://arti-input/17a_mms_adapter_test_data/*.mp3
+  aws_s3: s3://Input/17a_mms_adapter_test_data/*.mp3
 detail:
   words: yes
 timestamps:

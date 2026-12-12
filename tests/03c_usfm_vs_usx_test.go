@@ -14,7 +14,7 @@ notify_err: [ntfy/arti2]
 output:
   csv: yes
 text_data:
-  aws_s3: s3://arti-input/N2QAEBSP/Text Files/SFM Text/*.SFM
+  aws_s3: s3://Input/N2QAEBSP/Text Files/SFM Text/*.SFM
 detail:
   words: yes
 `

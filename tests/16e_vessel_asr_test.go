@@ -16,9 +16,9 @@ output:
 testament:
   nt_books: [TIT]
 text_data:
-  aws_s3: s3://arti-input/16e_vessel_asr_test_data/16e_vessel_test.xlsx
+  aws_s3: s3://Input/16e_vessel_asr_test_data/16e_vessel_test.xlsx
 audio_data:
-  aws_s3: s3://arti-input/16e_vessel_asr_test_data/*_VOX.wav
+  aws_s3: s3://Input/16e_vessel_asr_test_data/*_VOX.wav
 speech_to_text:
   mms_asr: y
 compare:
