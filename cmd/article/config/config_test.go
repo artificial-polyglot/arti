@@ -141,7 +141,7 @@ func TestRecords(t *testing.T) {
 			t.Errorf("%s = %q, want %q", key, records[key], want)
 		}
 	}
-	for _, want := range []string{`"input":"arti-input"`, `"endpoint":"gb0sb7j7fauouy"`} {
+	for _, want := range []string{`"input":"arti-input"`, `"endpoint":"gb0sb7j7fauouy"`, `"image":"garyngriswold/arti2:v0.1.160"`} {
 		if !strings.Contains(records["customer:dev"], want) {
 			t.Errorf("customer:dev = %s, lacks %s", records["customer:dev"], want)
 		}

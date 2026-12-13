@@ -42,6 +42,10 @@ const PLATFORMS = { runpod: "runpod", runpod_pod: "pod", modal: "modal" };
 // The bucket words a request may use, and the job variable for each (SPEC.md 3.9, O6).
 const BUCKET_WORDS = ["Input", "Output", "Models"];
 
+// The first build whose arti reads a request's run section (SPEC.md 3.13).  Older builds decode
+// requests strictly and would refuse it, so it is added only for this tag or later.
+const RUN_SECTION_FROM = "v0.1.166";
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -188,7 +192,7 @@ async function route(request, env, url, email, site) {
       return json({ error: "a request names buckets only as s3://Input/, s3://Output/ or s3://Models/, not " +
         refused.map((b) => "s3://" + b + "/").join(", ") }, 400);
     }
-    const job = { site, yaml, email, settings: jobSettings(customer) };
+    const job = { site, yaml, email, settings: jobSettings(customer), platform };
     if (platform === "runpod") return submitRunPod(env, job);
     if (platform === "runpod_pod") return submitRunPodPod(env, job);
     return submitModal(env, job);
@@ -216,10 +220,22 @@ export function jobSettings(customer) {
   };
 }
 
-async function submitRunPod(env, { site, yaml, email, settings }) {
+async function submitRunPod(env, { site, yaml, email, settings, platform }) {
   if (!env.RUNPOD_API_KEY) return json({ error: "RUNPOD_API_KEY is not set on the run Worker" }, 500);
   const { customer, operator } = site;
   const endpoint = customer.runpod.endpoint;
+  // The endpoint says which image and GPU pool the job gets; without it the run goes ahead
+  // without a run section.
+  const info = await readEndpoint(env, endpoint).catch((err) => {
+    console.log("could not read endpoint", endpoint, "for the run section:", String(err));
+    return null;
+  });
+  if (info) {
+    const pools = (info.gpu && info.gpu.pools) || [];
+    yaml = addRun(yaml, info.image, runSection(site, email, platform, {
+      image: info.image, endpoint, gpu: pools.join(", "),
+    }));
+  }
   const resp = await fetch(`${RUNPOD_JOB_API}/${endpoint}/run`, {
     method: "POST",
     headers: { "content-type": "application/json", authorization: "Bearer " + env.RUNPOD_API_KEY },
@@ -240,7 +256,7 @@ async function submitRunPod(env, { site, yaml, email, settings }) {
 // environment (RunPod secret references) from the customer's serverless endpoint, which image set
 // writes; a pod has no job input, so the bucket names go in its environment (SPEC.md 3.11).
 // Docker/handler.py sees ARTI_REQUEST_YAML, runs the one job and terminates the pod.
-async function submitRunPodPod(env, { site, yaml, email, settings }) {
+async function submitRunPodPod(env, { site, yaml, email, settings, platform }) {
   if (!env.RUNPOD_POD_KEY) return json({ error: "RUNPOD_POD_KEY is not set on the run Worker" }, 500);
   const { customer, operator } = site;
   const auth = { authorization: "Bearer " + env.RUNPOD_POD_KEY };
@@ -249,6 +265,9 @@ async function submitRunPodPod(env, { site, yaml, email, settings }) {
   if (!epResp.ok) return json({ error: `RunPod did not give the endpoint's settings (${epResp.status}): ${epText.slice(0, 500)}` }, 502);
   const endpoint = JSON.parse(epText);
   if (!endpoint.image) return json({ error: "the RunPod endpoint has no image" }, 502);
+  yaml = addRun(yaml, endpoint.image, runSection(site, email, platform, {
+    image: endpoint.image, endpoint: customer.runpod.endpoint, gpu: operator.pod.gpu,
+  }));
 
   const user = email.split("@")[0].replace(/[^A-Za-z0-9_.-]/g, "");
   const pod = {
@@ -283,12 +302,17 @@ async function submitRunPodPod(env, { site, yaml, email, settings }) {
   return json({ platform: "runpod_pod", id, logs: { url: POD_LOG_URL } });
 }
 
-async function submitModal(env, { site, yaml, email, settings }) {
+async function submitModal(env, { site, yaml, email, settings, platform }) {
   if (!env.MODAL_PROXY_KEY || !env.MODAL_PROXY_SECRET) {
     return json({ error: "MODAL_PROXY_KEY and MODAL_PROXY_SECRET are not set on the run Worker" }, 500);
   }
   const { customer, operator } = site;
   if (!customer.modal.submit_url) return json({ error: "modal.submit_url is not set for " + customer.customer }, 500);
+  // The deployed app's image can't be read from here; it is the customer's image, which image set
+  // deploys and pushes to KV.
+  yaml = addRun(yaml, customer.image, runSection(site, email, platform, {
+    image: customer.image, environment: customer.modal.environment, gpu: operator.modal && operator.modal.gpu,
+  }));
   const resp = await fetch(customer.modal.submit_url, {
     method: "POST",
     headers: { "content-type": "application/json", "Modal-Key": env.MODAL_PROXY_KEY, "Modal-Secret": env.MODAL_PROXY_SECRET },
@@ -309,6 +333,78 @@ async function submitModal(env, { site, yaml, email, settings }) {
       command: `modal app logs arti --env ${environment}`,
     },
   });
+}
+
+// readEndpoint reads the customer's serverless endpoint (its image, GPU pool and environment).
+async function readEndpoint(env, endpoint) {
+  const key = env.RUNPOD_POD_KEY || env.RUNPOD_API_KEY;
+  const resp = await fetch(`${RUNPOD_API}/serverless/${endpoint}`, { headers: { authorization: "Bearer " + key } });
+  const text = await resp.text();
+  if (!resp.ok) throw new Error(`RunPod answered ${resp.status}: ${text.slice(0, 200)}`);
+  return JSON.parse(text);
+}
+
+// runSection is what the Worker knows about a run when it submits it (SPEC.md 3.13): the fields
+// every platform has, and the ones given for this platform.  Empty values are left out.
+export function runSection(site, email, platform, fields) {
+  const { customer, operator } = site;
+  const run = {
+    platform,
+    customer: customer.customer,
+    submitted_by: email,
+    submitted_at: new Date().toISOString().replace(/\.\d+Z$/, "Z"),
+    image: fields.image,
+    config_commit: operator.config_commit,
+    timeout_minutes: operator.job && operator.job.timeout_minutes,
+    endpoint: fields.endpoint,
+    environment: fields.environment,
+    gpu: fields.gpu,
+  };
+  for (const key of Object.keys(run)) {
+    if (run[key] === undefined || run[key] === null || run[key] === "") delete run[key];
+  }
+  return run;
+}
+
+// addRun gives the request a run section, replacing any it had, if image's tag reads one.
+export function addRun(yaml, image, run) {
+  if (!takesRunSection(image)) return yaml;
+  return withRunSection(yaml, run);
+}
+
+// takesRunSection says whether image (repository:vX.Y.Z) is RUN_SECTION_FROM or later.
+export function takesRunSection(image) {
+  const version = (tag) => {
+    const m = /^v(\d+)\.(\d+)\.(\d+)$/.exec(tag || "");
+    return m ? m.slice(1).map(Number) : null;
+  };
+  const have = version(String(image || "").split(":").pop());
+  const from = version(RUN_SECTION_FROM);
+  if (!have) return false;
+  for (let i = 0; i < 3; i++) {
+    if (have[i] !== from[i]) return have[i] > from[i];
+  }
+  return true;
+}
+
+// withRunSection removes a top-level run section from the request text, keeping everything else as
+// the user wrote it, and appends run as a new one.  Strings are written as JSON strings, which
+// YAML reads as double-quoted scalars, so no value can change the YAML around it.
+export function withRunSection(yaml, run) {
+  const kept = [];
+  let inRun = false;
+  for (const line of yaml.replace(/\r\n/g, "\n").split("\n")) {
+    if (/^run\s*:/.test(line)) {
+      inRun = true;
+      continue;
+    }
+    if (inRun && (line.trim() === "" || /^[ \t]/.test(line))) continue;
+    inRun = false;
+    kept.push(line);
+  }
+  while (kept.length > 0 && kept[kept.length - 1].trim() === "") kept.pop();
+  const lines = Object.entries(run).map(([k, v]) => `  ${k}: ${typeof v === "number" ? v : JSON.stringify(String(v))}`);
+  return kept.join("\n") + "\nrun:\n" + lines.join("\n") + "\n";
 }
 
 // userEmail is the Zero Trust identity.  wrangler dev on localhost has no Access in front of it,

@@ -92,6 +92,9 @@ def run(request_yaml: str, app_name: str = "/app/arti2", settings: dict = None) 
         env = job_env(settings)
     except ValueError as err:
         return {"error": str(err)}
+    call_id = modal.current_function_call_id()
+    if call_id:
+        env["ARTI_JOB_ID"] = call_id  # the id the run page showed, which arti logs
     result = subprocess.run([app_name, request_yaml], stdout=subprocess.PIPE, stderr=None, text=True, env=env)
     stdout = (result.stdout or "").strip()
     if result.returncode != 0:

@@ -111,16 +111,22 @@ func imageSet(opt options, args []string) error {
 	for _, note := range notes {
 		fmt.Println("note:", note)
 	}
-	if newTag != "" {
-		recordImage(cfg, opt.customer, newTag)
+	if newTag != "" && recordImage(cfg, opt.customer, newTag) {
+		// The run Worker reads the customer's image from KV (to know whether a Modal job's image
+		// takes a run section), so the new tag is pushed at once.
+		if err := configPush(opt); err != nil {
+			return fmt.Errorf("installed and committed, but config push failed (run it again): %w", err)
+		}
+	} else if newTag != "" {
+		fmt.Println("run article config push once customers/" + opt.customer + ".yaml is committed")
 	}
 	return nil
 }
 
 // recordImage writes tag as the customer's image in its file, and commits that file in
-// arti_config unless it already had other changes.  The image is installed by now, so a failure
-// is reported, not returned.
-func recordImage(cfg *config.Config, customer, tag string) {
+// arti_config unless it already had other changes; it says whether it committed.  The image is
+// installed by now, so a failure is reported, not returned.
+func recordImage(cfg *config.Config, customer, tag string) bool {
 	path := config.CustomerPath(customer)
 	dirty, err := cfg.Uncommitted(path)
 	if err == nil {
@@ -135,9 +141,11 @@ func recordImage(cfg *config.Config, customer, tag string) {
 		if err := cfg.Commit(path, customer+" image "+tag); err != nil {
 			fmt.Fprintf(os.Stderr, "image is now %s in %s, but the commit failed: %v\n", tag, path, err)
 		} else {
-			fmt.Printf("image is now %s in %s, committed in arti_config (not pushed)\n", tag, path)
+			fmt.Printf("image is now %s in %s, committed in arti_config (not pushed to git)\n", tag, path)
+			return true
 		}
 	}
+	return false
 }
 
 // containerEnv is the environment every customer's container gets, with values (Modal's arti

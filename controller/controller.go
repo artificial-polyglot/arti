@@ -113,6 +113,7 @@ func (c *Controller) processSteps() *log.Status {
 	if len(errors) > 0 {
 		return log.ErrorNoErr(c.ctx, 400, strings.Join(errors, "\n"))
 	}
+	log.Info(c.ctx, request.DescribeRun(c.req.Run))
 	notify := courier.NewLongRunNotify(c.ctx, c.req)
 	done := make(chan struct{})
 	go func() {

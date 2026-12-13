@@ -41,6 +41,8 @@ def handler(job):
         env = job_env(job_input.get("settings"))
     except ValueError as err:
         return {"error": str(err)}
+    if job.get("id"):
+        env["ARTI_JOB_ID"] = job["id"]  # the serverless job id, which arti logs (a pod logs RUNPOD_POD_ID)
 
     try:
         result = subprocess.run(

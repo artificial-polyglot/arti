@@ -19,6 +19,7 @@ This document provides comprehensive documentation for all available configurati
   - [Training Configuration](#training-configuration)
   - [Database Configuration](#database-configuration)
   - [Update DBP (Planned Feature)](#update-dbp-planned-feature)
+  - [Run Record](#run-record)
 - [Validation Rules](#validation-rules)
 - [Default Values](#default-values)
 
@@ -144,7 +145,7 @@ audio_data:
     opus: yes                   # Mark yes for OPUS format
     set_type_code: "audio"     # Optional: prefer specific fileset type ("audio" or "audio_drama")
   file: /directory/{mediaId}/*.wav          # Local file path (include twice for OT and NT)
-  aws_s3: s3://bucket/audio/{bibleId}/{mediaId}/*.mp3  # S3 path (include twice for OT and NT)
+  aws_s3: s3://Input/MyFolder/audio/*.mp3  # S3 path: s3://Input/, s3://Output/ or s3://Models/, never a bucket name
   post: {mediaId}_{A/Bseq}_{book}_{chapter}_{verse}-{chapter_end}_{verse_end}  # File path pattern for multipart uploads (see [Multipart Uploads](#multipart-uploads) section)
   no_audio: yes                # If no audio processing is needed
 ```
@@ -185,7 +186,7 @@ text_data:
     text_plain_edit: yes       # Mark yes for plain text with headings added to match audio
     text_plain: yes            # Mark yes for DBP plain text
   file: /directory/{mediaId}/*.usx          # Local file path (include twice for OT and NT)
-  aws_s3: s3://bucket/text/{bibleId}/{mediaId}/*.usx  # S3 path (include twice for OT and NT)
+  aws_s3: s3://Input/MyFolder/text/*.usx  # S3 path: s3://Input/, s3://Output/ or s3://Models/, never a bucket name
   post: {mediaId}_{A/Bseq}_{book}_{chapter}_{verse}-{chapter_end}_{verse_end}  # File path pattern for multipart uploads (see [Multipart Uploads](#multipart-uploads) section)
   no_text: yes                 # If no text processing is needed
 ```
@@ -428,13 +429,35 @@ training:
 
 ```yaml
 database:
-  aws_s3: s3://bucket/path/database_name.db  # Import existing database from S3 (no wildcards allowed)
+  aws_s3: s3://Output/user/dataset/arti/00001/database/database_name.db  # Import existing database (no wildcards allowed)
   file: /local/path/to/database.db           # Use local database file
 ```
 
 **Note:** When using `database.aws_s3`, `is_new` must be set to `no`.
 
 **Advanced Usage:** These options are **not mutually exclusive**. If both are specified, the S3 database is downloaded to the local file system. Most users can omit this section entirely - the system will automatically create and manage the database locally.
+
+### Run Record
+
+Written by the run page, not by you.  When a request is submitted, the run Worker adds a `run`
+section saying where and how it ran, replacing any `run` section already in the request.  Only
+the fields that apply to the chosen platform are written.  arti logs it at the start of the run
+(with the build, `arti=vX.Y.Z`, and the job or pod id) and keeps it with the request, for example
+in a trained model's `arti_request.yaml`.  Nothing in it changes what the run does.
+
+```yaml
+run:
+  platform: "runpod_pod"                  # runpod, runpod_pod or modal
+  customer: "dev"
+  submitted_by: "someone@example.org"
+  submitted_at: "2026-12-12T20:15:00Z"
+  image: "garyngriswold/arti2:v0.1.166"
+  config_commit: "3f2a91c"                # the arti_config commit the Worker used
+  timeout_minutes: 1000
+  endpoint: "gb0sb7j7fauouy"              # runpod and runpod_pod
+  environment: "main"                     # modal
+  gpu: "NVIDIA RTX PRO 6000 Blackwell Server Edition"   # runpod: the endpoint's GPU pool
+```
 
 ### Update DBP
 

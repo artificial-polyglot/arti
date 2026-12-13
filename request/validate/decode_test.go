@@ -399,3 +399,35 @@ text_data:
 		}
 	}
 }
+
+func TestValidateRequestRunSection(t *testing.T) {
+	read := func(platform string) (request.Request, []string) {
+		yaml := `dataset_name: test
+bible_id: TESTBIBLE
+username: tester
+is_new: yes
+run:
+  platform: ` + platform + `
+  customer: dev
+  submitted_by: someone@example.org
+  submitted_at: "2026-12-12T20:15:00Z"
+  image: garyngriswold/arti2:v0.1.166
+  config_commit: abc1234
+  timeout_minutes: 1000
+  endpoint: gb0sb7j7fauouy
+  gpu: BLACKWELL_96
+`
+		req, status := decode.Decode(context.Background(), []byte(yaml))
+		if status != nil {
+			t.Fatalf("decode: %v", status)
+		}
+		return req, ValidateRequest(context.Background(), &req)
+	}
+	req, errs := read("runpod")
+	if containsError(errs, "run.") || req.Run.Endpoint != "gb0sb7j7fauouy" || req.Run.TimeoutMinutes != 1000 {
+		t.Errorf("run %+v, errors %v", req.Run, errs)
+	}
+	if _, errs := read("lambda"); !containsError(errs, "run.platform must be one of runpod, runpod_pod, modal, not lambda") {
+		t.Errorf("errors %v", errs)
+	}
+}

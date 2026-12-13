@@ -389,6 +389,33 @@ into the shape the R2 binding returned.  Audio streams through the Worker with t
 `Range` header, so seeking still works.  Signed links (`sig`, `exp`) are checked by the view
 Worker as now.
 
+### 3.13 The run section
+
+When it submits a request, the run Worker adds a top-level `run` section recording where and how
+the request ran, replacing any `run` section the request already had (so a user can't fake it).
+Only the fields that apply to the chosen platform are written:
+
+| Field | runpod | runpod_pod | modal | From |
+|---|---|---|---|---|
+| `platform` | yes | yes | yes | the page's choice |
+| `customer`, `submitted_by`, `submitted_at` | yes | yes | yes | the customer record, the Access email, the clock (UTC) |
+| `image` | yes | yes | yes | the endpoint's image (RunPod); the customer's `image` in KV (Modal) |
+| `config_commit`, `timeout_minutes` | yes | yes | yes | KV `operator` |
+| `endpoint` | yes | yes | | `runpod.endpoint` |
+| `environment` | | | yes | `modal.environment` |
+| `gpu` | the endpoint's GPU pool | `pod.gpu` | `modal.gpu` | the endpoint, KV `operator` |
+
+- Older builds decode requests strictly and refuse an unknown section, so the Worker adds it only
+  when the image's tag is at least `RUN_SECTION_FROM` in `runner.js` (the first build that reads
+  it).  On RunPod the image is read from the endpoint; for Modal it is the customer's KV record,
+  which `image set vX.Y.Z --customer <c>` pushes after committing the tag.  If the serverless
+  endpoint can't be read, the run goes ahead without a run section.
+- arti treats the section as information only: it checks `platform`, and logs one line at the
+  start of the run with the section, the build it is (`ARTI_VERSION`, which `build` bakes into
+  the image), and the platform's id for the job (`ARTI_JOB_ID`, set by `handler.py` from the
+  serverless job id and by `arti_modal.py` from the Modal call id; `RUNPOD_POD_ID` on a pod).
+- The section stays in the request arti keeps, such as a model's `arti_request.yaml`.
+
 ## 4. Outputs
 
 ### O1. Workers KV, namespace `arti-config`
@@ -397,8 +424,8 @@ Written by `config push`; read by every Worker at run time (section 3.3).
 
 | Key | Value | From |
 |---|---|---|
-| `operator` | `storage`, `job` and `pod` sections, `modal.workspace`, and `config_commit` (the `arti_config` commit pushed) | operator.yaml, git |
-| `customer:<c>` | `buckets`, `platforms`, `runpod.endpoint`, `modal.environment`, `modal.submit_url` | customers/\<c\>.yaml |
+| `operator` | `storage`, `job` and `pod` sections, `modal.workspace`, `modal.gpu`, and `config_commit` (the `arti_config` commit pushed) | operator.yaml, git |
+| `customer:<c>` | `image` (`<repository>:<tag>`), `buckets`, `platforms`, `runpod.endpoint`, `modal.environment`, `modal.submit_url` | customers/\<c\>.yaml, `docker.repository` |
 | `host:<hostname>` | the customer's name | `hostnames` |
 
 ### O2. The Workers' .toml files

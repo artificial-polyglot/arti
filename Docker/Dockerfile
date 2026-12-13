@@ -99,4 +99,8 @@ RUN find ${GOPROJ} -name "*.go" -delete
 
 COPY --from=build /app/arti2 /app/arti2
 COPY Docker/handler.py /app/handler.py
+# The build's tag, so a run can log which build it is.  article build passes it; it is last so
+# that a new tag does not rebuild the layers above.
+ARG ARTI_VERSION=unknown
+ENV ARTI_VERSION=${ARTI_VERSION}
 CMD ["python", "-u", "/app/handler.py"]

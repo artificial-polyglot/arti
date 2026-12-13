@@ -30,6 +30,7 @@ type Request struct {
 	STTFilters   STTFilters   `yaml:"stt_filters,omitempty" json:"stt_filters,omitempty"`
 	Detail       Detail       `yaml:"detail,omitempty" json:"detail,omitempty"`
 	Compare      Compare      `yaml:"compare,omitempty" json:"compare,omitempty"`
+	Run          Run          `yaml:"run,omitempty" json:"run,omitempty"` // written by the run Worker
 }
 
 func ModelS3PrefixAndPath(modelBase string, langISO string) (string, string) {

@@ -22,13 +22,14 @@ func (c *Config) Records(commit string) (map[string]string, error) {
 			"storage":       map[string]any{"endpoint": op.Storage.Endpoint, "region": op.Storage.Region},
 			"job":           map[string]any{"app_name": op.Job.AppName, "timeout_minutes": op.Job.TimeoutMinutes},
 			"pod":           map[string]any{"gpu": op.Pod.GPU, "min_cuda": op.Pod.MinCUDA, "disk_gb": op.Pod.DiskGB},
-			"modal":         map[string]any{"workspace": op.Modal.Workspace},
+			"modal":         map[string]any{"workspace": op.Modal.Workspace, "gpu": op.Modal.GPU},
 			"config_commit": commit,
 		},
 	}
 	for _, cust := range c.Customers {
 		records["customer:"+cust.Customer] = map[string]any{
 			"customer":  cust.Customer,
+			"image":     op.Docker.Repository + ":" + cust.Image, // what image set installs
 			"buckets":   map[string]any{"input": cust.Buckets.Input, "output": cust.Buckets.Output, "models": cust.Buckets.Models},
 			"platforms": cust.Platforms,
 			"runpod":    map[string]any{"endpoint": cust.RunPod.Endpoint},

@@ -67,7 +67,7 @@ func build(opt options, version string) error {
 		}
 	}
 
-	if err := buildAndPush(artiDir, repository, remote); err != nil {
+	if err := buildAndPush(artiDir, repository, remote, version); err != nil {
 		notify("Build " + version + " failed")
 		return err
 	}
@@ -95,15 +95,16 @@ func build(opt options, version string) error {
 	return nil
 }
 
-// buildAndPush runs docker as Docker/build_image.sh did.  It logs in first: docker uses its stored
+// buildAndPush runs docker as Docker/build_image.sh did, with the tag as ARTI_VERSION in the
+// image so a run can log which build it is.  It logs in first: docker uses its stored
 // login for the base images too, and a stale one fails the build before anything is pushed.
-func buildAndPush(artiDir, repository, remote string) error {
+func buildAndPush(artiDir, repository, remote, version string) error {
 	if err := dockerLogin(artiDir, repository); err != nil {
 		return err
 	}
 	steps := [][]string{
 		{"builder", "prune", "--force"},
-		{"build", "--platform", "linux/amd64", "-f", "Docker/Dockerfile", "-t", localImage, "."},
+		{"build", "--platform", "linux/amd64", "-f", "Docker/Dockerfile", "--build-arg", "ARTI_VERSION=" + version, "-t", localImage, "."},
 	}
 	for _, args := range steps {
 		if err := runDocker(artiDir, nil, args...); err != nil {
