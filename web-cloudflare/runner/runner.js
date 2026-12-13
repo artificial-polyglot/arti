@@ -403,8 +403,17 @@ export function withRunSection(yaml, run) {
     kept.push(line);
   }
   while (kept.length > 0 && kept[kept.length - 1].trim() === "") kept.pop();
-  const lines = Object.entries(run).map(([k, v]) => `  ${k}: ${typeof v === "number" ? v : JSON.stringify(String(v))}`);
+  const lines = Object.entries(run).map(([k, v]) => `  ${k}: ${typeof v === "number" ? v : yamlScalar(String(v))}`);
   return kept.join("\n") + "\nrun:\n" + lines.join("\n") + "\n";
+}
+
+// yamlScalar writes a string plain when YAML reads it back as the same string, and quoted
+// otherwise: when it is empty, starts with a YAML indicator, holds ": " or " #", or would be
+// read as a number, boolean or null.
+export function yamlScalar(s) {
+  const plain = /^[A-Za-z0-9_.\/][^\n]*$/.test(s) && !/: |:$| #|\s$/.test(s) &&
+    !/^([-+]?(\d[\d_]*(\.\d*)?([eE][-+]?\d+)?|\.\d+|0x[0-9a-fA-F]+|0o[0-7]+|\.inf|\.nan)|y|n|yes|no|on|off|true|false|null|~)$/i.test(s);
+  return plain ? s : JSON.stringify(s);
 }
 
 // userEmail is the Zero Trust identity.  wrangler dev on localhost has no Access in front of it,
