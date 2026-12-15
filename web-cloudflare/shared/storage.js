@@ -63,23 +63,61 @@ export function openBucket(storage, keys, name) {
       if (!resp.ok) throw await storageError(resp, `put ${name}/${key}`);
     },
 
-    // delete(key or [keys]): one request per key, a few at a time.  S3's batch delete needs an
-    // MD5 of the request, which crypto.subtle has no standard way to make.
+    // delete(key or [keys]): S3's batch delete (DeleteObjects), one request per 1000 keys.  One
+    // request per key would pass the Worker's limit on subrequests (50 on the free plan) for a
+    // folder of more than about 50 files.  DeleteObjects needs a Content-MD5 of the body, which
+    // the Workers runtime's crypto.subtle makes (MD5 is a Workers addition to the standard).
     async delete(keys) {
       const list = Array.isArray(keys) ? keys : [keys];
-      for (let i = 0; i < list.length; i += DELETE_CONCURRENCY) {
-        await Promise.all(
-          list.slice(i, i + DELETE_CONCURRENCY).map(async (key) => {
-            const resp = await send("DELETE", key);
-            if (!resp.ok && resp.status !== 404) throw await storageError(resp, `delete ${name}/${key}`);
-          }),
-        );
+      for (let i = 0; i < list.length; i += DELETE_BATCH) {
+        const chunk = list.slice(i, i + DELETE_BATCH);
+        const body = deleteBody(chunk);
+        const bytes = encoder.encode(body);
+        const md5 = await crypto.subtle.digest("MD5", bytes);
+        const resp = await send("POST", undefined, {
+          query: { delete: "" },
+          headers: { "content-type": "application/xml", "content-md5": base64(new Uint8Array(md5)) },
+          body: bytes,
+        });
+        if (!resp.ok) throw await storageError(resp, `delete ${chunk.length} objects in ${name}`);
+        // A 200 can still report keys it could not delete, each in an <Error> block.
+        const failed = parseDeleteErrors(await resp.text());
+        if (failed.length > 0) {
+          throw new Error(`storage: delete in ${name}: ${failed.length} not deleted, first ${failed[0].key}: ${failed[0].code}`);
+        }
       }
     },
   };
 }
 
-const DELETE_CONCURRENCY = 6;
+// The most keys one DeleteObjects request takes.
+const DELETE_BATCH = 1000;
+
+// deleteBody is a DeleteObjects request: Quiet, so the reply lists only the keys that failed.
+export function deleteBody(keys) {
+  const objects = keys.map((k) => `<Object><Key>${encodeXml(k)}</Key></Object>`).join("");
+  return `<?xml version="1.0" encoding="UTF-8"?><Delete xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><Quiet>true</Quiet>${objects}</Delete>`;
+}
+
+// parseDeleteErrors returns the keys a DeleteObjects reply says were not deleted.  A missing
+// key is not an error: S3 and R2 report it as deleted.
+export function parseDeleteErrors(xml) {
+  const errors = [];
+  for (const [, block] of xml.matchAll(/<Error>([\s\S]*?)<\/Error>/g)) {
+    errors.push({ key: xmlText(block, "Key"), code: xmlText(block, "Code") });
+  }
+  return errors;
+}
+
+function encodeXml(s) {
+  return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" })[c]);
+}
+
+function base64(bytes) {
+  let s = "";
+  for (const b of bytes) s += String.fromCharCode(b);
+  return btoa(s);
+}
 
 // The response headers an R2 object's writeHttpMetadata copied.
 const METADATA_HEADERS = ["content-type", "content-language", "content-disposition", "content-encoding", "cache-control", "expires"];

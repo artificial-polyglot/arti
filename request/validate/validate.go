@@ -19,6 +19,7 @@ func (r *RequestValidator) Validate(req *request.Request) {
 	r.checkTextData(&req.TextData)
 	r.checkTimestamps(&req.Timestamps)
 	r.checkTraining2(&req.Training2)
+	r.checkUseModel(req)
 	r.checkTraining(&req.Training)
 	r.checkSpeechToText(&req.SpeechToText)
 	r.checkSTTDecoder(&req.STTDecoder) // exoerimental
@@ -39,6 +40,19 @@ func (r *RequestValidator) checkRun(run *request.Run) {
 	}
 }
 
+// checkUseModel refuses a use_model that names another dataset in a request that trains: training
+// writes and then uses the dataset's own model.  It runs after checkTraining2, which sets
+// training2.no_training when num_epochs is 0.
+func (r *RequestValidator) checkUseModel(req *request.Request) {
+	if req.UseModel == `` || req.UseModel == req.DatasetName {
+		return
+	}
+	if !req.Training2.NoTraining {
+		r.add("use_model " + req.UseModel + " names another dataset's model, but the request trains (training2.num_epochs), " +
+			"and a run that trains uses its own model; remove use_model or the training")
+	}
+}
+
 func (r *RequestValidator) checkRequired(req *request.Request) {
 	if req.DatasetName == `` {
 		r.add(`Required field dataset_name is empty`)
@@ -50,6 +64,7 @@ func (r *RequestValidator) checkRequired(req *request.Request) {
 		r.add(`Required field username: is empty`)
 	}
 	req.DatasetName = strings.Replace(req.DatasetName, ` `, `_`, -1)
+	req.UseModel = strings.Replace(strings.TrimSpace(req.UseModel), ` `, `_`, -1)
 	if req.Compare.BaseDataset != `` {
 		req.Compare.BaseDataset = strings.Replace(req.Compare.BaseDataset, ` `, `_`, -1)
 	}

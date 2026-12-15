@@ -12,6 +12,8 @@
 //   GET    /api/me                   {email, username, platforms}
 //   GET    /api/templates            ["QA.yaml", ...] from Models templates/
 //   GET    /api/templates/<name>     the template's YAML text
+//   GET    /api/models?base=<b>      ["N2SKNBSP", ...]: the datasets with a trained <b> model in
+//                                     Models (training2.model_base, as facebook/mms-1b)
 //   GET    /api/datasets             ["Magi N2MGUPNG", ...]: the top-level folders of Input
 //   GET    /api/dataset?folder=<dir> [{key, size}]: every object in Input under <dir>/
 //   GET    /api/input?key=<key>      a text file (.usx, .sfm, .usfm) in Input, for validation
@@ -102,6 +104,26 @@ async function route(request, env, url, email, site) {
     const obj = await models.get(TEMPLATE_PREFIX + name);
     if (!obj) return json({ error: "no template " + name }, 404);
     return new Response(await obj.text(), { headers: { "content-type": "text/plain; charset=utf-8" } });
+  }
+
+  // The dataset folders under the model base's folder, for the Use model list.  The 3-letter
+  // folders are older models kept by language, which are not named by a dataset.
+  if (path === "/api/models" && method === "GET") {
+    const base = url.searchParams.get("base") || "";
+    if (!/^[A-Za-z0-9._-]+(\/[A-Za-z0-9._-]+)?$/.test(base)) return json({ error: "bad model base" }, 400);
+    const prefix = base.replaceAll("/", "-") + "/";
+    const names = [];
+    let cursor;
+    do {
+      const page = await models.list({ prefix, delimiter: "/", cursor });
+      for (const p of page.delimitedPrefixes) {
+        const name = p.slice(prefix.length, -1);
+        if (!/^[a-z]{3}$/.test(name)) names.push(name);
+      }
+      cursor = page.truncated ? page.cursor : undefined;
+    } while (cursor);
+    names.sort((a, b) => a.localeCompare(b));
+    return json(names);
   }
 
   if (path === "/api/datasets" && method === "GET") {

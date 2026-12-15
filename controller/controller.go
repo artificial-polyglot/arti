@@ -509,7 +509,7 @@ func (c *Controller) timestamps(audioFiles []generic.InputFile) *log.Status {
 			return status
 		}
 	} else if c.req.Timestamps.ChapterAlign {
-		ts := chapter_align.NewChapterAlign(c.ctx, c.database, c.req.DatasetName, c.ident.LanguageISO, c.req.Training2.ModelBase)
+		ts := chapter_align.NewChapterAlign(c.ctx, c.database, c.req.ModelDataset(), c.ident.LanguageISO, c.req.Training2.ModelBase)
 		status = ts.ProcessFiles(audioFiles)
 		if status != nil {
 			return status

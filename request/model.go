@@ -9,6 +9,7 @@ import (
 type Request struct {
 	IsNew        bool         `yaml:"is_new" json:"is_new"`
 	DatasetName  string       `yaml:"dataset_name" json:"dataset_name"`
+	UseModel     string       `yaml:"use_model,omitempty" json:"use_model,omitempty"` // the dataset whose trained model inference uses; default dataset_name
 	Username     string       `yaml:"username" json:"username"`
 	BibleId      string       `yaml:"bible_id" json:"bible_id"`
 	LanguageISO  string       `yaml:"language_iso" json:"language_iso"`
@@ -31,6 +32,16 @@ type Request struct {
 	Detail       Detail       `yaml:"detail,omitempty" json:"detail,omitempty"`
 	Compare      Compare      `yaml:"compare,omitempty" json:"compare,omitempty"`
 	Run          Run          `yaml:"run,omitempty" json:"run,omitempty"` // written by the run Worker
+}
+
+// ModelDataset is the dataset whose trained model the run's inference uses: use_model, or else
+// dataset_name.  A run that trains always uses its own dataset's model (the validator refuses a
+// use_model naming another dataset when the request trains).
+func (r Request) ModelDataset() string {
+	if r.UseModel != `` {
+		return r.UseModel
+	}
+	return r.DatasetName
 }
 
 func ModelS3PrefixAndPath(modelBase string, langISO string) (string, string) {

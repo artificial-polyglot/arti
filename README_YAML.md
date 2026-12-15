@@ -131,6 +131,13 @@ alt_language: eng                 # Force use of a specific language code (bypas
 
 **Note:** `alt_language` overrides automatic language selection for MMS ASR and other AI tools. Use this when you want to force a specific language instead of letting the system find the closest supported language.
 
+**Optional Model Override:**
+```yaml
+use_model: N2SKNBSP               # Use the model trained on this dataset (default: dataset_name)
+```
+
+**Note:** `use_model` names the dataset whose trained model inference uses (`qa_align`, `chapter_align`): for example an OBT run on new audio, using the model trained on a closely related language's dataset.  The model is found as for `dataset_name`: the newest version in `<model_base>/<use_model>/` in the models bucket, or else one in the language folder that was trained on that dataset.  A request that trains (`training2.num_epochs`) always uses its own dataset's model, so `use_model` naming another dataset is an error there.
+
 ## Optional Configuration Sections
 
 ### Audio Data Sources

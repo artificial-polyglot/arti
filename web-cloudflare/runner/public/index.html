@@ -47,7 +47,7 @@
   .grid label { font-weight: 600; font-size: 13px; }
   input[type=text], select { width: 100%; padding: 7px 9px; border: 1px solid var(--line); border-radius: 6px;
     background: var(--card); color: var(--text); font: inherit; }
-  input[readonly] { background: var(--ro-bg); color: var(--muted); }
+  input[readonly], input:disabled { background: var(--ro-bg); color: var(--muted); }
   .hint { grid-column: 2; font-size: 12px; color: var(--muted); margin-top: -6px; }
   .check { display: flex; align-items: center; gap: 10px; }
   .check .hint { margin: 0; }
@@ -107,7 +107,11 @@
       <input type="text" id="username" readonly>
       <label for="languageIso">Language ISO</label>
       <input type="text" id="languageIso" maxlength="3" autocomplete="off" spellcheck="false">
-      <div class="hint">From the Ident. For OBT, enter the closely related language whose model is trained.</div>
+      <div class="hint">From the Ident.</div>
+      <label for="useModel">Use model</label>
+      <input type="text" id="useModel" list="trainedModels" autocomplete="off" spellcheck="false">
+      <datalist id="trainedModels"></datalist>
+      <div class="hint" id="useModelHint">The dataset whose trained model the run uses. A template that trains uses this dataset's own model.</div>
       <label for="audioData">Audio data</label>
       <input type="text" id="audioData" readonly>
       <label for="textData">Text data</label>

@@ -236,3 +236,33 @@ func containsError(errs []string, want string) bool {
 	}
 	return false
 }
+
+// TestUseModel: use_model may name another dataset only in a request that does not train.
+func TestUseModel(t *testing.T) {
+	req := validRequest()
+	req.UseModel = "N2SKN BSP"
+	if errs := validateRequest(&req); len(errs) > 0 {
+		t.Fatal(strings.Join(errs, "\n"))
+	}
+	if req.UseModel != "N2SKN_BSP" || req.ModelDataset() != "N2SKN_BSP" {
+		t.Errorf("use_model %q, ModelDataset %q; want N2SKN_BSP", req.UseModel, req.ModelDataset())
+	}
+	req = validRequest()
+	if req.ModelDataset() != "Test1" {
+		t.Errorf("ModelDataset without use_model is %q; want the dataset name", req.ModelDataset())
+	}
+	train := request.Training2{ModelBase: "facebook/mms-1b", SampleType: "phrase", FAPrunePct: 5.5,
+		BatchMB: 4, NumEpochs: 32, LearningRate: 9e-5, WarmupPct: 5, GradNormMax: 0.4, MinAudioSec: 1, LoggingSteps: 50}
+	req.Training2 = train
+	req.UseModel = "Test1" // its own dataset: allowed while training
+	if errs := validateRequest(&req); len(errs) > 0 {
+		t.Fatal(strings.Join(errs, "\n"))
+	}
+	req = validRequest()
+	req.Training2 = train
+	req.UseModel = "N2SKNBSP"
+	errs := validateRequest(&req)
+	if len(errs) != 1 || !strings.Contains(errs[0], "use_model N2SKNBSP") {
+		t.Errorf("training with another dataset's model: got %q", errs)
+	}
+}

@@ -17,9 +17,7 @@ RunPod or Modal.
   no processing steps there is nothing to do, so the button is disabled.
 - **Identifying fields.** `dataset_name` is the one Ident (`[NOPS]` + digit + 6, e.g. N2MGUPNG)
   found in the folder names.  `username` is the part of the Zero Trust email before `@`.
-  `language_iso` is `dataset_name[2:5]` in lower case, and stays editable: for OBT both runs (the
-  training of a closely related language, and the compare runs on OBT audio) use that language's
-  ISO, which is how the compare runs find its model.  `audio_data` and `text_data` are
+  `language_iso` is `dataset_name[2:5]` in lower case, and stays editable.  `audio_data` and `text_data` are
   `s3://arti-input/<folder>/*.<ext>` for the one folder holding the audio (.mp3 or .wav) and the one
   holding the text (.usx or .SFM).
 - **Template.** `arti-models/templates/*.yaml` holds the rest of the request.  The identifying
@@ -28,6 +26,13 @@ RunPod or Modal.
   dropped request file (`database.aws_s3` with `is_new: false`).  A template whose text_data sets `no_text: true` needs no
   text files (likewise audio_data `no_audio`).  A template with only identifying fields (for example
   just `is_new: true`) has no processing steps: the page uploads and starts nothing.
+- **Use model** is the dataset whose trained model the run uses, filled with the dataset name.
+  For a template (or request file) that does no training it is editable: for OBT, the closely
+  related language's dataset whose model was trained.  Its list offers the datasets with a
+  trained `training2.model_base` model in Models (GET /api/models), and the hint says when the
+  name has none there; that does not stop the run, since an older model kept in a language folder
+  is not listed.  The request has `use_model` only when it names another dataset.  For a template
+  that trains (`num_epochs` set) the field is greyed out: training uses its own dataset's model.
 - **Redo training**, when ticked, sets `redo_training: true` in the template's `training2` (or
   `training`) section; unticked, the template's own value stands.  It is disabled for a template
   that does no training.

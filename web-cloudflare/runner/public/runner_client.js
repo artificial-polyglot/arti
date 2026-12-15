@@ -29,7 +29,7 @@
 	var DEFAULT_NTFY = 'ntfy/arti2';
 	var STORE = 'artiRunner.v1';
 	// Request fields that identify the data; a template with nothing else has no processing steps.
-	var IDENTIFYING = ['is_new', 'dataset_name', 'username', 'bible_id', 'language_iso', 'alt_language',
+	var IDENTIFYING = ['is_new', 'dataset_name', 'use_model', 'username', 'bible_id', 'language_iso', 'alt_language',
 		'priority', 'notify_ok', 'notify_err', 'testament', 'audio_data', 'text_data', 'database', 'run'];
 
 	var me = { email: '', username: '', platforms: [] };
@@ -38,6 +38,9 @@
 	var templateText = '';
 	var templateName = '';
 	var textCache = new Map(); // path -> Uint8Array
+	var useModelFor = null; // the dataset (or request file) the Use model field was last filled for
+	var modelBase = ''; // training2.model_base of the template or request file
+	var trainedModels = null; // the datasets with a trained modelBase model in Models; null until read
 	var busy = false;
 
 	var $ = function (id) { return document.getElementById(id); };
@@ -274,6 +277,9 @@
 		requestFile = { name: name, obj: obj };
 		$('existing').value = '';
 		$('languageIso').value = typeof obj.language_iso === 'string' ? obj.language_iso : '';
+		$('useModel').value = typeof obj.use_model === 'string' && obj.use_model ? obj.use_model :
+			(typeof obj.dataset_name === 'string' ? obj.dataset_name : '');
+		useModelFor = requestFile;
 		$('notifyOk').value = asList(obj.notify_ok).join(', ');
 		$('notifyErr').value = asList(obj.notify_err).join(', ');
 		var section = trainingSection(obj);
@@ -329,6 +335,10 @@
 		var f = folder;
 		$('datasetName').value = f ? f.ident : '';
 		$('languageIso').value = f && f.ident ? f.ident.slice(2, 5).toLowerCase() : '';
+		if (useModelFor !== f) { // a new dataset starts with its own model
+			$('useModel').value = f ? f.ident : '';
+			useModelFor = f;
+		}
 		$('audioData').value = f && f.audio ? f.audio.glob : '';
 		$('textData').value = f && f.text ? f.text.glob : '';
 		if (!f) {
@@ -381,16 +391,75 @@
 		return '';
 	}
 
+	// trainsIn reports whether a training section trains: arti trains only when num_epochs is set
+	// (training2.num_epochs, or training.mms_adapter.num_epochs) and no_training is not.
+	function trainsIn(section, name) {
+		if (!section || section.no_training) return false;
+		var epochs = name === 'training2' ? section.num_epochs : section.mms_adapter && section.mms_adapter.num_epochs;
+		return Number(epochs) > 0;
+	}
+
 	function updateTemplateState() {
 		var obj = null;
 		try { obj = baseObject(); } catch (e) { /* reported by Check */ }
 		var section = obj ? trainingSection(obj) : '';
-		var trains = section !== '' && !obj[section].no_training;
+		var trains = section !== '' && trainsIn(obj[section], section);
 		var box = $('redoTraining');
 		box.disabled = !trains;
 		if (!trains) box.checked = false;
+		// A run that trains uses its own dataset's model, so Use model is fixed to the dataset.
+		var use = $('useModel');
+		use.disabled = trains || busy;
+		if (trains) use.value = $('datasetName').value;
+		var base = obj && obj.training2 && typeof obj.training2.model_base === 'string' ? obj.training2.model_base : '';
+		if (base !== modelBase) loadTrainedModels(base);
 		updateRunButton();
 		updatePreview();
+	}
+
+	// loadTrainedModels reads the datasets with a trained base model, for the Use model list.
+	function loadTrainedModels(base) {
+		modelBase = base;
+		trainedModels = null;
+		var list = $('trainedModels');
+		list.textContent = '';
+		updateUseModelHint();
+		if (!base) return;
+		api('/api/models?base=' + encodeURIComponent(base)).then(function (names) {
+			if (modelBase !== base) return; // another template was chosen meanwhile
+			trainedModels = names;
+			names.forEach(function (n) {
+				var opt = document.createElement('option');
+				opt.value = n;
+				list.appendChild(opt);
+			});
+			updateUseModelHint();
+		}).catch(function () { /* the list only helps; the run reports a missing model */ });
+	}
+
+	// updateUseModelHint says when Use model names a dataset with no trained model in Models.  It
+	// does not stop the run: an older model kept in its language folder is not listed.
+	function updateUseModelHint() {
+		var v = $('useModel').value.trim();
+		var missing = !$('useModel').disabled && trainedModels && v !== '' && trainedModels.indexOf(v) < 0;
+		$('useModelHint').textContent = missing ?
+			'There is no trained ' + modelBase + ' model for ' + v + ' in Models (an older one kept by language is not listed).' :
+			'The dataset whose trained model the run uses. A template that trains uses this dataset\'s own model.';
+	}
+
+	// setUseModel puts use_model just after dataset_name when it names another dataset, and removes
+	// it otherwise, and returns the problems with it.
+	function setUseModel(req) {
+		var v = $('useModel').value.trim();
+		var out = {};
+		Object.keys(req).forEach(function (k) {
+			if (k === 'use_model') return;
+			out[k] = req[k];
+			if (k === 'dataset_name' && v !== '' && v !== req.dataset_name) out.use_model = v;
+		});
+		Object.keys(req).forEach(function (k) { delete req[k]; });
+		Object.assign(req, out);
+		return /[\/\\]/.test(v) ? ['Use model is a dataset name, not a path.'] : [];
 	}
 
 	function listField(value) {
@@ -439,6 +508,7 @@
 		if ($('redoTraining').checked && section) {
 			req[section] = Object.assign({}, req[section], { redo_training: true });
 		}
+		errors = errors.concat(setUseModel(req));
 		errors = errors.concat(setPlatform(req, hasSteps(tmpl), 'The template ' + (templateName || '')));
 
 		var yaml = '# ' + templateName + ' request for ' + (req.dataset_name || '?') + ', from ' + location.host + '\n' +
@@ -469,6 +539,7 @@
 				req[section] = Object.assign({}, req[section], { redo_training: false });
 			}
 		}
+		errors = errors.concat(setUseModel(req));
 		errors = errors.concat(setPlatform(req, hasSteps(req), requestFile.name));
 		var yaml = '# request for ' + (req.dataset_name || '?') + ' from ' + requestFile.name + ', from ' + location.host + '\n' +
 			jsyaml.dump(req, { lineWidth: -1, noRefs: true });
@@ -636,7 +707,7 @@
 
 	function setBusy(on) {
 		busy = on;
-		['checkButton', 'runButton', 'existing', 'template', 'languageIso', 'notifyOk', 'notifyErr'].forEach(function (id) {
+		['checkButton', 'runButton', 'existing', 'template', 'languageIso', 'useModel', 'notifyOk', 'notifyErr'].forEach(function (id) {
 			$(id).disabled = on;
 		});
 		['requestButton', 'downloadButton'].forEach(function (id) { $(id).disabled = on; });
@@ -768,7 +839,8 @@
 		dz.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('folderInput').click(); } });
 		$('folderInput').addEventListener('change', function () { setFolder(filesFromInput(this.files), 'upload'); this.value = ''; });
 
-		['languageIso', 'notifyOk', 'notifyErr', 'redoTraining'].forEach(function (id) {
+		$('useModel').addEventListener('input', updateUseModelHint);
+		['languageIso', 'useModel', 'notifyOk', 'notifyErr', 'redoTraining'].forEach(function (id) {
 			$(id).addEventListener('input', updatePreview);
 			$(id).addEventListener('change', updatePreview);
 		});
