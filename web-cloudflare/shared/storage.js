@@ -26,6 +26,16 @@ export function openBucket(storage, keys, name) {
   return {
     name,
 
+    // presign(method, key, {expiresIn, query}) -> a URL that does method on key without any other
+    // credential until it expires (seconds, at most 7 days), for the browser to use directly.
+    // query adds parameters to sign, such as response-content-disposition on a GET.  Only the host
+    // header is signed, so the browser may send its own content-type with a PUT.
+    async presign(method, key, { expiresIn = 3600, query = {} } = {}) {
+      const url = new URL(base + "/" + encodeKey(key));
+      for (const [k, v] of Object.entries(query)) if (v !== undefined && v !== null) url.searchParams.set(k, String(v));
+      return presignURL(signer, method, url, Math.min(Math.max(1, Math.floor(expiresIn)), MAX_PRESIGN_SECONDS));
+    },
+
     // list({prefix, delimiter, cursor, limit}) ->
     //   {objects: [{key, size, uploaded, etag}], delimitedPrefixes: ["folder/", ...], truncated, cursor}
     async list({ prefix = "", delimiter, cursor, limit = 1000 } = {}) {
@@ -202,6 +212,36 @@ function uriEncode(s) {
 
 const encoder = new TextEncoder();
 
+// The longest a presigned URL may last, by SigV4's rule.
+export const MAX_PRESIGN_SECONDS = 7 * 24 * 60 * 60;
+
+// presignURL adds SigV4 query-string authentication to url.  now is for tests.
+export async function presignURL({ region, accessKeyId, secretAccessKey }, method, url, expiresIn, now = new Date()) {
+  const amzDate = now.toISOString().replace(/[:-]|\.\d{3}/g, "");
+  const day = amzDate.slice(0, 8);
+  const scope = `${day}/${region}/${SERVICE}/aws4_request`;
+  url.searchParams.set("X-Amz-Algorithm", "AWS4-HMAC-SHA256");
+  url.searchParams.set("X-Amz-Credential", `${accessKeyId}/${scope}`);
+  url.searchParams.set("X-Amz-Date", amzDate);
+  url.searchParams.set("X-Amz-Expires", String(expiresIn));
+  url.searchParams.set("X-Amz-SignedHeaders", "host");
+  const canonicalQuery = canonicalQueryString(url);
+  const canonicalRequest = [method, url.pathname, canonicalQuery, `host:${url.host}\n`, "host", "UNSIGNED-PAYLOAD"].join("\n");
+  const stringToSign = ["AWS4-HMAC-SHA256", amzDate, scope, await sha256Hex(canonicalRequest)].join("\n");
+  let key = await hmac(encoder.encode("AWS4" + secretAccessKey), day);
+  for (const part of [region, SERVICE, "aws4_request"]) key = await hmac(key, part);
+  const signature = hex(await hmac(key, stringToSign));
+  return url.origin + url.pathname + "?" + canonicalQuery + "&X-Amz-Signature=" + signature;
+}
+
+function canonicalQueryString(url) {
+  return [...url.searchParams.entries()]
+    .map(([k, v]) => [uriEncode(k), uriEncode(v)])
+    .sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0))
+    .map(([k, v]) => `${k}=${v}`)
+    .join("&");
+}
+
 // sign returns the request headers with the SigV4 Authorization header added.  now is for tests.
 export async function sign({ region, accessKeyId, secretAccessKey }, method, url, headers = {}, now = new Date()) {
   const amzDate = now.toISOString().replace(/[:-]|\.\d{3}/g, ""); // 20261212T034602Z
@@ -209,11 +249,7 @@ export async function sign({ region, accessKeyId, secretAccessKey }, method, url
   const all = { ...lower(headers), host: url.host, "x-amz-content-sha256": "UNSIGNED-PAYLOAD", "x-amz-date": amzDate };
   const signedNames = Object.keys(all).sort();
   const canonicalHeaders = signedNames.map((n) => `${n}:${String(all[n]).trim().replace(/\s+/g, " ")}\n`).join("");
-  const canonicalQuery = [...url.searchParams.entries()]
-    .map(([k, v]) => [uriEncode(k), uriEncode(v)])
-    .sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0))
-    .map(([k, v]) => `${k}=${v}`)
-    .join("&");
+  const canonicalQuery = canonicalQueryString(url);
   const canonicalRequest = [method, url.pathname, canonicalQuery, canonicalHeaders, signedNames.join(";"), "UNSIGNED-PAYLOAD"].join("\n");
   const scope = `${day}/${region}/${SERVICE}/aws4_request`;
   const stringToSign = ["AWS4-HMAC-SHA256", amzDate, scope, await sha256Hex(canonicalRequest)].join("\n");

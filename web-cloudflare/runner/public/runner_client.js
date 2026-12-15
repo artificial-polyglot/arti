@@ -646,15 +646,23 @@
 		return types[ext(path).toLowerCase()] || 'application/octet-stream';
 	}
 
+	// uploadOne puts one file straight into Input with its presigned URL (entry.url).  A browser
+	// reports a request the bucket's CORS rule refuses only as a network error.
 	function uploadOne(entry) {
 		var tries = 0;
 		function attempt() {
 			tries++;
-			return fetch('/api/upload?key=' + encodeURIComponent(entry.path), {
+			return fetch(entry.url, {
 				method: 'PUT', body: entry.file, headers: { 'content-type': contentType(entry.path) },
 			}).then(function (resp) {
 				if (resp.ok) return;
-				return resp.text().then(function (t) { throw new Error(entry.path + ': ' + resp.status + ' ' + t.slice(0, 200)); });
+				return resp.text().then(function (t) {
+					var code = /<Code>([^<]*)<\/Code>/.exec(t);
+					throw new Error(entry.path + ': ' + resp.status + (code ? ' ' + code[1] : ''));
+				});
+			}, function (err) {
+				throw new Error(entry.path + ': ' + err.message + ' (if every file fails this way, the input bucket\'s ' +
+					'CORS rule does not allow ' + location.origin + '; see article config check)');
 			}).catch(function (err) {
 				if (tries < UPLOAD_TRIES) {
 					return new Promise(function (r) { setTimeout(r, 1000 * tries); }).then(attempt);
@@ -665,7 +673,29 @@
 		return attempt();
 	}
 
+	// uploadURLs asks the Worker for a presigned PUT URL for each file, 1000 at a time, and
+	// sets entry.url.
+	function uploadURLs(files) {
+		var chunks = [];
+		for (var i = 0; i < files.length; i += 1000) chunks.push(files.slice(i, i + 1000));
+		return chunks.reduce(function (p, chunk) {
+			return p.then(function () {
+				return api('/api/upload-urls', {
+					method: 'POST', headers: { 'content-type': 'application/json' },
+					body: JSON.stringify({ keys: chunk.map(function (f) { return f.path; }) }),
+				}).then(function (urls) {
+					var byKey = new Map(urls.map(function (u) { return [u.key, u.url]; }));
+					chunk.forEach(function (f) { f.url = byKey.get(f.path); });
+				});
+			});
+		}, Promise.resolve());
+	}
+
 	function uploadAll(files) {
+		return uploadURLs(files).then(function () { return uploadFiles(files); });
+	}
+
+	function uploadFiles(files) {
 		var next = 0, done = 0, failures = [];
 		var bytes = files.reduce(function (n, f) { return n + f.file.size; }, 0);
 		var sent = 0;

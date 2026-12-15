@@ -81,6 +81,7 @@ func configCheck(opt options) error {
 			fmt.Println("note:", n)
 		}
 	}
+	problems = append(problems, corsDrift(cfg)...)
 	if files, err := cfg.Uncommitted(); err != nil {
 		problems = append(problems, err.Error())
 	} else if len(files) > 0 {
@@ -93,6 +94,6 @@ func configCheck(opt options) error {
 	if len(problems) > 0 {
 		return fmt.Errorf("%d problems", len(problems))
 	}
-	fmt.Println("ok (the files, secrets, image tag, KV and Access; Worker secrets can't be read back, and deployed Workers are not compared)")
+	fmt.Println("ok (the files, secrets, image tag, KV, Access and the input buckets' CORS rules; Worker secrets can't be read back, and deployed Workers are not compared)")
 	return nil
 }

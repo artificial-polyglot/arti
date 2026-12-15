@@ -9,7 +9,10 @@ RunPod or Modal.
 ## How a run is built
 
 - **Folder.** The dropped folder is uploaded to `arti-input/<folder name>/` with its structure
-  unchanged (hidden files such as `.DS_Store` are skipped).  If that folder is already in
+  unchanged (hidden files such as `.DS_Store` are skipped).  Each file goes straight from the
+  browser to the bucket with a presigned PUT URL from `POST /api/upload-urls`, so no file passes
+  through the Worker; the input bucket's CORS rule must allow this page's origin (`article config
+  check` tests it, cmd/article/SPEC.md 3.14).  If that folder is already in
   arti-input, the page asks before deleting it and uploading in its place.
 - **Existing dataset.** Instead of dropping a folder, the user can choose one of arti-input's
   top-level folders.  Its file list comes from the Worker and its text files are fetched for

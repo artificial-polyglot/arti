@@ -16,21 +16,26 @@
 //   GET  /api/output/details  - fixed-row (label, value, viewMode, viewKey, downloadKey)
 //   POST /api/output/notes    - {username, mediaId, module, runNum, text} - writes the run's notes object
 //   POST /api/output/delete   - {username, mediaId, module, runNum} - deletes every object in that run
-//   GET  /file                - streams/downloads/opens a single R2 object; accepts
-//                               an optional exp+sig pair (see signFileParams) that
-//                               authorizes the request on its own, regardless of mode
+//   GET  /file                - one object: mode=play and mode=download redirect to a
+//                               presigned bucket URL, so the bytes go bucket -> browser
+//                               without passing through the Worker; mode=show (text
+//                               preview) and mode=open (an HTML report, whose relative
+//                               /file audio links need this origin) are served here.
+//                               Accepts an optional exp+sig pair (signFileParams), which
+//                               links in reports downloaded before presigned URLs carry
 //   GET  /api/sign-audio-urls - {bucket, key} of a report's audio_file_urls.json
 //                               manifest (see generic/audio_file.go) -> that manifest
 //                               with each entry's signed_url filled in with a 7-day
-//                               signed /file link, for swapping into a downloaded
+//                               presigned bucket URL, for swapping into a downloaded
 //                               report's audio buttons client-side
 //
 // No auth is applied in this Worker - access to the viewer (including the
 // destructive /api/output/delete route) is controlled by Cloudflare Zero
-// Trust (see web-cloudflare/authentication/cloudflare_zero_trust.sh). /file
-// requests carrying a valid sig must stay exempt from Access - that signature is
-// what lets a downloaded, forwarded report keep playing its audio for
-// someone with no Access identity at all; see AUDIO_SIGN_SECRET below.
+// Trust (article access push).  A downloaded report plays its audio for anyone,
+// signed in or not, because its links are presigned bucket URLs that never come
+// to this Worker.  Reports downloaded before that carry /file?...&sig= links,
+// checked with AUDIO_SIGN_SECRET; those still need a sign-in, and expire within
+// 7 days of their download, after which the sig check can be removed.
 
 import { PAGE_HTML } from "./viewer_page.js";
 import {
@@ -180,7 +185,21 @@ async function serveFile(request, url, env, buckets) {
     if (!ok) return new Response("Invalid or expired signature", { status: 403 });
   }
 
-  if (mode === "play") return streamWithRange(request, bucket, key);
+  // play and download: the browser fetches the object from the bucket itself, with Range for
+  // <audio> seeking, at the bucket's speed and with no Worker size or time limits.
+  if (mode === "play") {
+    return redirect(await bucket.presign("GET", key, { expiresIn: REDIRECT_URL_SECONDS }));
+  }
+  if (mode === "download") {
+    if (!(await bucket.head(key))) return new Response("Not found", { status: 404 });
+    const flatName = `${bucket.name}_${key.split("/").join("_")}`;
+    const disposition = `attachment; filename="${flatName.replace(/[^\x20-\x7e]|["\\]/g, "_")}"; ` +
+      `filename*=UTF-8''${encodeURIComponent(flatName)}`;
+    return redirect(await bucket.presign("GET", key, {
+      expiresIn: REDIRECT_URL_SECONDS,
+      query: { "response-content-disposition": disposition },
+    }));
+  }
   if (mode === "show") return serveTextPreview(bucket, key, url.searchParams.get("tail") === "1");
 
   const object = await bucket.get(key);
@@ -216,17 +235,23 @@ async function serveFile(request, url, env, buckets) {
 // exp, with no session or Access identity required, which is the whole
 // point - it's what lets a downloaded report keep playing audio wherever
 // it's forwarded.
-const SIGNED_URL_TTL_SECONDS = 7 * 24 * 60 * 60;
+const SIGNED_URL_TTL_SECONDS = 7 * 24 * 60 * 60; // the longest a presigned URL may last
+
+// How long a /file redirect's presigned URL lasts: long enough for an <audio> element to keep
+// seeking in a chapter left open.
+const REDIRECT_URL_SECONDS = 6 * 60 * 60;
+
+function redirect(location) {
+  return new Response(null, { status: 302, headers: { location, "cache-control": "no-store" } });
+}
 
 async function signAudioUrls(env, url, buckets, bucketParam, manifestKey) {
-  if (!env.AUDIO_SIGN_SECRET) return json({ error: "AUDIO_SIGN_SECRET is not configured" }, 500);
   const bucket = BUCKET_WORDS.includes(bucketParam) ? buckets[bucketParam] : null;
   if (!bucket) return json({ error: "Unknown bucket" }, 400);
   const object = await bucket.get(manifestKey);
   if (!object) return json({ error: "Manifest not found" }, 404);
   const entries = await object.json();
 
-  const exp = Math.floor(Date.now() / 1000) + SIGNED_URL_TTL_SECONDS;
   const results = [];
   for (const entry of entries) {
     if (!entry.unsigned_url) continue;
@@ -237,11 +262,9 @@ async function signAudioUrls(env, url, buckets, bucketParam, manifestKey) {
     const fileUrl = new URL(entry.unsigned_url, url.origin);
     const fileBucket = fileUrl.searchParams.get("bucket");
     const fileKey = fileUrl.searchParams.get("key");
-    if (!fileBucket || !fileKey) continue;
-    const sig = await signFileParams(env, fileBucket, fileKey, exp);
-    fileUrl.searchParams.set("exp", String(exp));
-    fileUrl.searchParams.set("sig", sig);
-    results.push({ unsigned_url: entry.unsigned_url, signed_url: fileUrl.toString() });
+    if (!BUCKET_WORDS.includes(fileBucket) || !fileKey || fileKey.startsWith("/") || fileKey.includes("..")) continue;
+    const signed = await buckets[fileBucket].presign("GET", fileKey, { expiresIn: SIGNED_URL_TTL_SECONDS });
+    results.push({ unsigned_url: entry.unsigned_url, signed_url: signed });
   }
   return json(results);
 }
@@ -327,41 +350,6 @@ async function serveTextPreview(bucket, key, tail) {
 function formatBytes(bytes) {
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
-
-// Range support for the <audio> "play" action. The browser drives seeking via
-// standard Range requests; without honoring them, <audio> can only play from
-// the start and can't seek.
-async function streamWithRange(request, bucket, key) {
-  const head = await bucket.head(key);
-  if (!head) return new Response("Not found", { status: 404 });
-  const totalSize = head.size;
-
-  const rangeHeader = request.headers.get("range");
-  const headers = new Headers();
-  head.writeHttpMetadata(headers);
-
-  if (!rangeHeader) {
-    const object = await bucket.get(key);
-    headers.set("accept-ranges", "bytes");
-    headers.set("content-length", String(totalSize));
-    return new Response(object.body, { headers });
-  }
-
-  const match = /^bytes=(\d+)-(\d+)?$/.exec(rangeHeader);
-  if (!match) return new Response("Invalid Range", { status: 416 });
-  const start = parseInt(match[1], 10);
-  const end = match[2] ? parseInt(match[2], 10) : totalSize - 1;
-  if (start >= totalSize || end >= totalSize || start > end) {
-    headers.set("content-range", `bytes */${totalSize}`);
-    return new Response(null, { status: 416, headers });
-  }
-
-  const object = await bucket.get(key, { range: { offset: start, length: end - start + 1 } });
-  headers.set("accept-ranges", "bytes");
-  headers.set("content-range", `bytes ${start}-${end}/${totalSize}`);
-  headers.set("content-length", String(end - start + 1));
-  return new Response(object.body, { status: 206, headers });
 }
 
 function json(data, status = 200) {

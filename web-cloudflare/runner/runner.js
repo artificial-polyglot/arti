@@ -19,7 +19,9 @@
 //   GET    /api/input?key=<key>      a text file (.usx, .sfm, .usfm) in Input, for validation
 //   GET    /api/folder?prefix=<dir>  {count}: objects already in Input under <dir>/
 //   POST   /api/folder/delete        {prefix} deletes every object in Input under <prefix>/
-//   PUT    /api/upload?key=<key>     the body becomes Input/<key>
+//   POST   /api/upload-urls          {keys: [...]} -> [{key, url}]: presigned PUT URLs, valid for an
+//                                     hour, with which the page uploads each file straight to Input
+//                                     (the bucket's CORS rule must allow this page's origin)
 //   POST   /api/submit               {yaml} starts the run on the platform its run.platform names
 //                                     ("runpod", "runpod_pod" or "modal", from the template):
 //                                     {platform, id, logs}
@@ -38,6 +40,8 @@ const RUNPOD_API = "https://api.runpod.io/v2";
 const RUNPOD_JOB_API = "https://api.runpod.ai/v2";
 const POD_LOG_URL = "https://console.runpod.io/pods";
 const TEMPLATE_PREFIX = "templates/";
+const UPLOAD_URLS_MAX = 1000; // presigned upload URLs per request
+const UPLOAD_URL_SECONDS = 3600; // how long the page has to start each upload
 
 // The page's platform names, and the names the customer record's platforms use.
 const PLATFORMS = { runpod: "runpod", runpod_pod: "pod", modal: "modal" };
@@ -190,17 +194,20 @@ async function route(request, env, url, email, site) {
     return json({ deleted });
   }
 
-  if (path === "/api/upload" && method === "PUT") {
-    const key = url.searchParams.get("key") || "";
-    if (!isObjectKey(key)) return json({ error: "bad file path" }, 400);
-    if (!request.body) return json({ error: "empty upload" }, 400);
-    // S3 needs the length of a streamed body; a FixedLengthStream gives the request its length.
-    const size = Number(request.headers.get("content-length"));
-    if (!Number.isSafeInteger(size) || size < 0) return json({ error: "the upload has no Content-Length" }, 411);
-    const contentType = request.headers.get("content-type") || "application/octet-stream";
-    const { readable, writable } = new FixedLengthStream(size);
-    await Promise.all([request.body.pipeTo(writable), input.put(key, readable, { httpMetadata: { contentType } })]);
-    return json({ key, size });
+  // The page uploads each file straight to the bucket, so no file passes through the Worker (whose
+  // request body limit is 100 MB on the free plan) and the upload goes at R2's speed.
+  if (path === "/api/upload-urls" && method === "POST") {
+    const body = await request.json();
+    const keys = body && Array.isArray(body.keys) ? body.keys : null;
+    if (!keys || keys.length === 0 || keys.length > UPLOAD_URLS_MAX) {
+      return json({ error: "keys must be a list of 1 to " + UPLOAD_URLS_MAX + " file paths" }, 400);
+    }
+    const bad = keys.find((k) => typeof k !== "string" || !isObjectKey(k) || !k.includes("/"));
+    if (bad !== undefined) return json({ error: "bad file path " + String(bad) }, 400);
+    const urls = [];
+    for (const key of keys) urls.push({ key, url: await input.presign("PUT", key, { expiresIn: UPLOAD_URL_SECONDS }) });
+    console.log("upload urls", keys.length, "under Input/" + keys[0].split("/")[0], "for", email);
+    return json(urls);
   }
 
   if (path === "/api/submit" && method === "POST") {

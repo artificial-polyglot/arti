@@ -212,7 +212,10 @@ These need high-privilege credentials or a human decision, so the operator creat
 
 - The `arti-config` KV namespace (`wrangler kv namespace create arti-config`).
 - One R2 API token with object read and write on every customer's buckets (`S3_*`).
-- Per customer: the three buckets, added to that token's bucket list.
+- Per customer: the three buckets, added to that token's bucket list, and a CORS rule on the
+  input bucket allowing `PUT` with `content-type` from each of its run pages' origins (3.14).
+  Neither the R2 key nor the Cloudflare token may change a bucket's settings; `config check`
+  tests the rule with the browser's preflight request, and prints the rule to paste if it fails.
 - One RunPod account and one Modal workspace, with their API keys and tokens.
 - Per customer: a serverless endpoint in the RunPod account, and an environment in the Modal
   workspace (`modal environment create <c>`).
@@ -295,8 +298,8 @@ A person in two customers' policies can reach both.  Adding a user is then "edit
   and `config check`) for the operator to delete in the Zero Trust dashboard.
 - **No exemption for signed links.**  Access can't look at a query string, and the view Worker
   serves `/file` without a signature to anyone Access lets through, so `/file` is not exempted:
-  a signed link in a downloaded report still needs a sign-in.  Presigned bucket URLs (planned)
-  remove the need.
+  a `/file?…&sig=` link in a report downloaded before 3.14 still needs a sign-in.  Reports
+  downloaded since carry presigned bucket URLs, which never reach the Worker.
 - **`workers deploy` refuses** to deploy a Worker onto a custom hostname that no Access
   application covers whole (wildcards count), so a new customer's pages are never public.
 - It uses `CLOUDFLARE_ACCESS_TOKEN`, an account token with only "Access: Apps and Policies Edit"
@@ -444,6 +447,30 @@ user can't fake the rest).  Only the fields that apply to that platform are writ
   the image), and the platform's id for the job (`ARTI_JOB_ID`, set by `handler.py` from the
   serverless job id and by `arti_modal.py` from the Modal call id; `RUNPOD_POD_ID` on a pod).
 - The section stays in the request arti keeps, such as a model's `arti_request.yaml`.
+
+### 3.14 Presigned transfers
+
+Files go between the browser and the bucket directly, with presigned URLs the Workers make with
+the operator's S3 key (SigV4 query signing, `shared/storage.js` `presign`).  They work alike on
+R2 and S3, so nothing changes for an AWS install, where a Lambda's 6 MB body limit would
+otherwise stop every upload and download.  The Workers carry no file bytes, so the free plan's
+100 MB request body limit no longer bounds an upload.
+
+- **Uploads (run page).**  `POST /api/upload-urls` returns a presigned `PUT` URL for each file,
+  valid for an hour, and the page puts each file into Input with it.  This needs the input
+  bucket's CORS rule (2.5).
+- **Play and download (viewer).**  `/file?mode=play` and `mode=download` answer with a redirect
+  to a presigned `GET` URL, valid for 6 hours; a download's URL sets
+  `response-content-disposition` to the flattened filename.  The bucket serves Range requests for
+  `<audio>` seeking itself.  An `<audio>` element and a navigation need no CORS.  `mode=show`
+  (text preview) and `mode=open` (an HTML report, whose relative `/file` audio links need the
+  viewer's origin) are still served by the Worker.
+- **Downloaded reports.**  `/api/sign-audio-urls` fills each audio link with a presigned `GET`
+  URL valid for 7 days (SigV4's longest), which plays without a sign-in.
+- A presigned URL is a bearer credential for one object, until it expires.  The Worker makes
+  one only for a signed-in user (Access), and only for a key in that customer's buckets.
+- `AUDIO_SIGN_SECRET` checks only the `sig` links of reports downloaded before this; once those
+  have expired (7 days after the last such download), the check and the secret can be removed.
 
 ## 4. Outputs
 
