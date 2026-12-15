@@ -18,7 +18,8 @@
 //   GET    /api/folder?prefix=<dir>  {count}: objects already in Input under <dir>/
 //   POST   /api/folder/delete        {prefix} deletes every object in Input under <prefix>/
 //   PUT    /api/upload?key=<key>     the body becomes Input/<key>
-//   POST   /api/submit               {platform: "runpod"|"runpod_pod"|"modal", yaml} starts the run:
+//   POST   /api/submit               {yaml} starts the run on the platform its run.platform names
+//                                     ("runpod", "runpod_pod" or "modal", from the template):
 //                                     {platform, id, logs}
 //
 // Secrets (article secrets push run), never sent to the page:
@@ -184,9 +185,10 @@ async function route(request, env, url, email, site) {
     const body = await request.json();
     const yaml = body && typeof body.yaml === "string" ? body.yaml : "";
     if (yaml.trim() === "") return json({ error: "the request is empty" }, 400);
-    const platform = body.platform;
-    if (!Object.hasOwn(PLATFORMS, platform)) return json({ error: "unknown platform " + platform }, 400);
-    if (!customer.platforms.includes(PLATFORMS[platform])) return json({ error: platform + " is not offered here" }, 400);
+    const platform = runPlatform(yaml);
+    if (platform === "") return json({ error: "the request has no run.platform, so it does not say where to run" }, 400);
+    if (!Object.hasOwn(PLATFORMS, platform)) return json({ error: "unknown run.platform " + platform }, 400);
+    if (!customer.platforms.includes(PLATFORMS[platform])) return json({ error: "run.platform " + platform + " is not offered here" }, 400);
     const refused = realBuckets(yaml);
     if (refused.length > 0) {
       return json({ error: "a request names buckets only as s3://Input/, s3://Output/ or s3://Models/, not " +
@@ -366,9 +368,41 @@ export function runSection(site, email, platform, fields) {
   return run;
 }
 
-// addRun gives the request a run section, replacing any it had, if image's tag reads one.
+// runPlatform reads run.platform from the request text: the top-level run section, in block style
+// (as the page writes it) or as a one-line flow mapping.  It returns "" when there is none.
+export function runPlatform(yaml) {
+  const unquote = (v) => {
+    v = v.replace(/\s+#.*$/, "").trim();
+    const m = /^"((?:[^"\\]|\\.)*)"$|^'((?:[^']|'')*)'$/.exec(v);
+    if (!m) return v;
+    return m[1] !== undefined ? JSON.parse('"' + m[1] + '"') : m[2].replace(/''/g, "'");
+  };
+  let inRun = false;
+  for (const line of yaml.replace(/\r\n/g, "\n").split("\n")) {
+    const top = /^run\s*:(.*)$/.exec(line);
+    if (top) {
+      const flow = /^\s*\{(.*)\}\s*(#.*)?$/.exec(top[1]);
+      if (flow) {
+        const m = /(?:^|,)\s*platform\s*:\s*([^,]*)/.exec(flow[1]);
+        return m ? unquote(m[1]) : "";
+      }
+      inRun = true;
+      continue;
+    }
+    if (!inRun) continue;
+    if (line.trim() === "" || /^\s*#/.test(line)) continue;
+    if (!/^[ \t]/.test(line)) break;
+    const m = /^[ \t]+platform\s*:(.*)$/.exec(line);
+    if (m) return unquote(m[1]);
+  }
+  return "";
+}
+
+// addRun gives the request a run section, replacing any it had, if image's tag reads one.  An
+// older image decodes requests strictly and knows no run section, so for it the section the
+// template gave is removed.
 export function addRun(yaml, image, run) {
-  if (!takesRunSection(image)) return yaml;
+  if (!takesRunSection(image)) return withoutRunSection(yaml) + "\n";
   return withRunSection(yaml, run);
 }
 
@@ -391,6 +425,13 @@ export function takesRunSection(image) {
 // the user wrote it, and appends run as a new one.  Strings are written as JSON strings, which
 // YAML reads as double-quoted scalars, so no value can change the YAML around it.
 export function withRunSection(yaml, run) {
+  const lines = Object.entries(run).map(([k, v]) => `  ${k}: ${typeof v === "number" ? v : yamlScalar(String(v))}`);
+  return withoutRunSection(yaml) + "\nrun:\n" + lines.join("\n") + "\n";
+}
+
+// withoutRunSection is the request text with its top-level run section removed and trailing blank
+// lines dropped, with no final newline.
+export function withoutRunSection(yaml) {
   const kept = [];
   let inRun = false;
   for (const line of yaml.replace(/\r\n/g, "\n").split("\n")) {
@@ -403,8 +444,7 @@ export function withRunSection(yaml, run) {
     kept.push(line);
   }
   while (kept.length > 0 && kept[kept.length - 1].trim() === "") kept.pop();
-  const lines = Object.entries(run).map(([k, v]) => `  ${k}: ${typeof v === "number" ? v : yamlScalar(String(v))}`);
-  return kept.join("\n") + "\nrun:\n" + lines.join("\n") + "\n";
+  return kept.join("\n");
 }
 
 // yamlScalar writes a string plain when YAML reads it back as the same string, and quoted

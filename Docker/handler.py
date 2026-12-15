@@ -1,5 +1,6 @@
 import json
 import os
+import shutil
 import subprocess
 import time
 import urllib.request
@@ -31,6 +32,39 @@ def job_env(settings):
         raise ValueError(f"the job has no buckets ({', '.join(missing)}); submit it from the run page")
     return env
 
+# Every run starts and ends with an empty data folder (FCBH_DATASET_DB: the run's audio, text,
+# databases, downloaded adapters and temporary files) and no log file, so nothing of one run is
+# left on a machine that RunPod or Modal may reuse for another job or give to someone else.  A
+# serverless worker otherwise keeps its disk until it is scaled down.  The cost is that a dataset
+# run again is downloaded again.  The image puts nothing of its own in the data folder.
+def clean_workspace():
+    data = os.environ.get("FCBH_DATASET_DB", "")
+    removed = 0
+    if data and os.path.isabs(data) and len(os.path.realpath(data).strip("/").split("/")) >= 2 \
+            and os.path.isdir(data):
+        for name in os.listdir(data):
+            path = os.path.join(data, name)
+            try:
+                if os.path.isdir(path) and not os.path.islink(path):
+                    shutil.rmtree(path)
+                else:
+                    os.remove(path)
+                removed += 1
+            except OSError as err:
+                print("could not remove", path + ":", err, flush=True)
+    elif data:
+        print("not cleaning FCBH_DATASET_DB", repr(data), "(not a folder at least two levels deep)", flush=True)
+    for name in ("FCBH_DATASET_FILES", "FCBH_DATASET_TMP"):
+        if os.environ.get(name):
+            os.makedirs(os.environ[name], exist_ok=True)
+    log = os.environ.get("FCBH_DATASET_LOG_FILE", "")
+    if log and os.path.isfile(log):
+        try:
+            os.remove(log)
+        except OSError as err:
+            print("could not remove", log + ":", err, flush=True)
+    print("cleaned", data or "(no FCBH_DATASET_DB)", "-", removed, "entries removed", flush=True)
+
 def handler(job):
     job_input = job["input"]
     request_text = job_input["request_yaml"]
@@ -44,6 +78,7 @@ def handler(job):
     if job.get("id"):
         env["ARTI_JOB_ID"] = job["id"]  # the serverless job id, which arti logs (a pod logs RUNPOD_POD_ID)
 
+    clean_workspace()
     try:
         result = subprocess.run(
             [appToRun, request_text],
@@ -55,6 +90,8 @@ def handler(job):
         )
     except subprocess.TimeoutExpired:
         return {"error": f"process timed out after {timeout} seconds"}
+    finally:
+        clean_workspace()
 
     stdout = (result.stdout or "").strip()
     if result.returncode != 0:

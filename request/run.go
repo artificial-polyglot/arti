@@ -6,10 +6,10 @@ import (
 	"strings"
 )
 
-// Run records where and how a request was run.  The run Worker writes it when the request is
-// submitted from the run page, replacing any run section the request already had, and fills in
-// only the fields that apply to the platform chosen (cmd/article/SPEC.md 3.13).  arti reads it as
-// information only: nothing in it changes what the run does.
+// Run records where and how a request was run.  A template gives only Platform, which says where
+// the run page submits the request.  The run Worker then writes the section again when it submits,
+// keeping that platform and filling in only the fields that apply to it (cmd/article/SPEC.md
+// 3.13).  arti reads it as information only: nothing in it changes what the run does.
 type Run struct {
 	Platform       string `yaml:"platform,omitempty" json:"platform,omitempty"`               // runpod, runpod_pod or modal
 	Customer       string `yaml:"customer,omitempty" json:"customer,omitempty"`               // the customer whose run page submitted it
@@ -23,7 +23,7 @@ type Run struct {
 	GPU            string `yaml:"gpu,omitempty" json:"gpu,omitempty"`                         // the GPU asked for (serverless: the endpoint's GPU pool)
 }
 
-// RunPlatforms are the values of run.platform, the run page's choices.
+// RunPlatforms are the values of run.platform.  The run page's runner_client.js has the same list.
 var RunPlatforms = []string{"runpod", "runpod_pod", "modal"}
 
 // RunDescription is one log line about this run: the run section, the build that is running

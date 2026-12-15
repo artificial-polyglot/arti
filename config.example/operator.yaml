@@ -20,5 +20,9 @@ modal:
   workspace: WORKSPACE                 # the operator's Modal workspace
   gpu: RTX-PRO-6000
   registry_secret: ""                  # a Modal secret with the Docker Hub login; empty while the repository is public
+runpod:
+  registry: ""                         # RunPod's id for the Docker Hub credential (an endpoint's registry); empty while the repository is public
 ntfy:
   build_topic: arti2                   # build messages only
+access:
+  emails: []                           # the operator's sign-in addresses, allowed into every customer's pages

@@ -25,6 +25,7 @@ Modal secrets, in each customer's environment:
 """
 
 import os
+import shutil
 import subprocess
 
 import modal
@@ -77,6 +78,40 @@ def job_env(settings):
     return env
 
 
+# Every run starts and ends with an empty data folder (FCBH_DATASET_DB: the run's audio, text,
+# databases, downloaded adapters and temporary files) and no log file, so nothing of one run is
+# left on a machine that RunPod or Modal may reuse for another job or give to someone else.  A
+# serverless worker otherwise keeps its disk until it is scaled down.  The cost is that a dataset
+# run again is downloaded again.  The image puts nothing of its own in the data folder.
+def clean_workspace():
+    data = os.environ.get("FCBH_DATASET_DB", "")
+    removed = 0
+    if data and os.path.isabs(data) and len(os.path.realpath(data).strip("/").split("/")) >= 2 \
+            and os.path.isdir(data):
+        for name in os.listdir(data):
+            path = os.path.join(data, name)
+            try:
+                if os.path.isdir(path) and not os.path.islink(path):
+                    shutil.rmtree(path)
+                else:
+                    os.remove(path)
+                removed += 1
+            except OSError as err:
+                print("could not remove", path + ":", err, flush=True)
+    elif data:
+        print("not cleaning FCBH_DATASET_DB", repr(data), "(not a folder at least two levels deep)", flush=True)
+    for name in ("FCBH_DATASET_FILES", "FCBH_DATASET_TMP"):
+        if os.environ.get(name):
+            os.makedirs(os.environ[name], exist_ok=True)
+    log = os.environ.get("FCBH_DATASET_LOG_FILE", "")
+    if log and os.path.isfile(log):
+        try:
+            os.remove(log)
+        except OSError as err:
+            print("could not remove", log + ":", err, flush=True)
+    print("cleaned", data or "(no FCBH_DATASET_DB)", "-", removed, "entries removed", flush=True)
+
+
 @app.function(
     image=image,
     gpu=GPU,
@@ -86,7 +121,8 @@ def job_env(settings):
     secrets=[modal.Secret.from_name("arti")],
 )
 def run(request_yaml: str, app_name: str = "/app/arti2", settings: dict = None) -> dict:
-    # Like RunPod's handler.py: the binary's stdout is returned, its stderr (the log) goes to
+    # Like RunPod's handler.py: the data folder is emptied before and after the run, the binary's
+    # stdout is returned, its stderr (the log) goes to
     # Modal's log, and completion is reported by the request's own notify_ok / notify_err.
     try:
         env = job_env(settings)
@@ -95,7 +131,11 @@ def run(request_yaml: str, app_name: str = "/app/arti2", settings: dict = None) 
     call_id = modal.current_function_call_id()
     if call_id:
         env["ARTI_JOB_ID"] = call_id  # the id the run page showed, which arti logs
-    result = subprocess.run([app_name, request_yaml], stdout=subprocess.PIPE, stderr=None, text=True, env=env)
+    clean_workspace()
+    try:
+        result = subprocess.run([app_name, request_yaml], stdout=subprocess.PIPE, stderr=None, text=True, env=env)
+    finally:
+        clean_workspace()
     stdout = (result.stdout or "").strip()
     if result.returncode != 0:
         return {"error": "process failed", "returncode": result.returncode, "stdout": stdout}

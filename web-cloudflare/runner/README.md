@@ -23,7 +23,9 @@ RunPod or Modal.
   `s3://arti-input/<folder>/*.<ext>` for the one folder holding the audio (.mp3 or .wav) and the one
   holding the text (.usx or .SFM).
 - **Template.** `arti-models/templates/*.yaml` holds the rest of the request.  The identifying
-  fields are set on the parsed template.  A template whose text_data sets `no_text: true` needs no
+  fields are set on the parsed template.  A folder or a dataset in Input always gets
+  `is_new: true` and no `database`, whatever the template says: a database can only come in a
+  dropped request file (`database.aws_s3` with `is_new: false`).  A template whose text_data sets `no_text: true` needs no
   text files (likewise audio_data `no_audio`).  A template with only identifying fields (for example
   just `is_new: true`) has no processing steps: the page uploads and starts nothing.
 - **Redo training**, when ticked, sets `redo_training: true` in the template's `training2` (or
@@ -32,8 +34,12 @@ RunPod or Modal.
 - **Validation.** A JSON copy of the request, the audio filenames and the text files' content go
   to `ValidateAll` in validate.wasm, which runs arti's request, filename and text checks.  Unknown
   fields are errors, as in arti.  Nothing is uploaded until there are no errors.
-- Notify OK, Notify error, the template and the platform are remembered in the browser's
-  localStorage; the first time, both notify fields are the user's email and `ntfy/arti2`.
+- **Platform.** The request's `run.platform`, from the template (or the dropped request file), is
+  shown read-only, and the Worker submits there.  A request with processing steps and no
+  `run.platform`, or naming a platform this customer isn't offered, is an error.  To run
+  elsewhere: Download request, edit `run.platform`, drop the file.
+- Notify OK, Notify error and the template are remembered in the browser's localStorage; the first
+  time, both notify fields are the user's email and `ntfy/arti2`.
 
 ## Files
 

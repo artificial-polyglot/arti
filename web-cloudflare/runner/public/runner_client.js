@@ -8,17 +8,19 @@
 // 3. A JSON copy of that request, the audio filenames and the text files' content go to
 //    validate.wasm, the same Go validation arti runs.  Errors are listed at the top of the page.
 // 4. Only a request with no errors is uploaded (after asking before replacing a folder that is
-//    already in Input) and then submitted to RunPod or Modal.  A template with no processing
-//    steps only uploads.  A dataset chosen from Input instead of dropped is not uploaded: its
+//    already in Input) and then submitted to the platform the request's run.platform names,
+//    which comes from the template.  A template with no processing steps only uploads.  A dataset chosen from Input instead of dropped is not uploaded: its
 //    file list comes from the Worker, and its text files are fetched for validation.
 // 5. Instead of data, the user can drop a request YAML file, such as one saved with Download
 //    request, to run it on data already in Input.  The request takes the template's place:
 //    its language ISO, notify fields and redo training can be edited, and the username becomes the
 //    signed-in user's.  Only the request is validated; its data was checked when it was uploaded.
-// The notify fields, template and platform are kept in localStorage for the next run.
+//    Editing run.platform in a downloaded request and dropping it is how a run goes elsewhere.
+// The notify fields and template are kept in localStorage for the next run.
 (function () {
 	'use strict';
 
+	var PLATFORMS = ['runpod', 'runpod_pod', 'modal']; // request.RunPlatforms
 	var IDENT = /(?:^|[^A-Za-z0-9])([NOPS][0-9][A-Z0-9]{6})(?=$|[^A-Za-z0-9])/g;
 	var AUDIO_EXTS = ['.mp3', '.wav'];
 	var TEXT_EXTS = ['.usx', '.sfm', '.usfm'];
@@ -28,9 +30,9 @@
 	var STORE = 'artiRunner.v1';
 	// Request fields that identify the data; a template with nothing else has no processing steps.
 	var IDENTIFYING = ['is_new', 'dataset_name', 'username', 'bible_id', 'language_iso', 'alt_language',
-		'priority', 'notify_ok', 'notify_err', 'testament', 'audio_data', 'text_data', 'database'];
+		'priority', 'notify_ok', 'notify_err', 'testament', 'audio_data', 'text_data', 'database', 'run'];
 
-	var me = { email: '', username: '' };
+	var me = { email: '', username: '', platforms: [] };
 	var folder = null; // {root, files: [{path, file}], ident, audio, text, problems: []}
 	var requestFile = null; // {name, obj}: a dropped request file, run on data already in Input
 	var templateText = '';
@@ -76,7 +78,7 @@
 		try {
 			localStorage.setItem(STORE, JSON.stringify({
 				notifyOk: $('notifyOk').value, notifyErr: $('notifyErr').value,
-				template: $('template').value, platform: $('platform').value,
+				template: $('template').value,
 			}));
 		} catch (e) { /* the next visit starts with the defaults */ }
 	}
@@ -420,7 +422,10 @@
 
 		// identifying fields first, then the rest of the template in its own order
 		var req = {};
-		req.is_new = 'is_new' in tmpl ? tmpl.is_new : true; // an uploaded folder is a new dataset
+		// A folder or a dataset in Input starts a new database: a database can be given only in a
+		// dropped request file (database.aws_s3 with is_new false), so the template's is_new and
+		// database are not used.
+		req.is_new = true;
 		req.dataset_name = folder ? folder.ident : '';
 		req.username = me.username;
 		req.language_iso = iso;
@@ -428,12 +433,13 @@
 		req.notify_err = notifyErr;
 		req.audio_data = noAudio ? tmpl.audio_data : { aws_s3: folder && folder.audio ? folder.audio.glob : '' };
 		req.text_data = noText ? tmpl.text_data : { aws_s3: folder && folder.text ? folder.text.glob : '' };
-		Object.keys(tmpl).forEach(function (k) { if (!(k in req)) req[k] = tmpl[k]; });
+		Object.keys(tmpl).forEach(function (k) { if (!(k in req) && k !== 'database') req[k] = tmpl[k]; });
 
 		var section = trainingSection(req);
 		if ($('redoTraining').checked && section) {
 			req[section] = Object.assign({}, req[section], { redo_training: true });
 		}
+		errors = errors.concat(setPlatform(req, hasSteps(tmpl), 'The template ' + (templateName || '')));
 
 		var yaml = '# ' + templateName + ' request for ' + (req.dataset_name || '?') + ', from ' + location.host + '\n' +
 			jsyaml.dump(req, { lineWidth: -1, noRefs: true });
@@ -463,9 +469,28 @@
 				req[section] = Object.assign({}, req[section], { redo_training: false });
 			}
 		}
+		errors = errors.concat(setPlatform(req, hasSteps(req), requestFile.name));
 		var yaml = '# request for ' + (req.dataset_name || '?') + ' from ' + requestFile.name + ', from ' + location.host + '\n' +
 			jsyaml.dump(req, { lineWidth: -1, noRefs: true });
 		return { request: req, yaml: yaml, errors: errors, steps: hasSteps(req) };
+	}
+
+	// setPlatform keeps only run.platform of the request's run section (the run Worker writes the
+	// rest when it submits), shows it, and returns the problems with it.  A request with no
+	// processing steps is only uploaded, so it needs no platform.
+	function setPlatform(req, steps, source) {
+		var platform = req.run && typeof req.run === 'object' && typeof req.run.platform === 'string' ? req.run.platform : '';
+		if (platform) req.run = { platform: platform };
+		else delete req.run;
+		$('platform').value = platform ? platformName(platform) : '';
+		if (!steps) return [];
+		if (!platform) return [source + ' has no run.platform (one of ' + PLATFORMS.join(', ') + '), so it cannot say where to run.'];
+		if (PLATFORMS.indexOf(platform) < 0) return [];  // the validator names the allowed values
+		if (me.email && me.platforms.indexOf(platform) < 0) {
+			return ['run.platform is ' + platform + ', which is not offered here' +
+				(me.platforms.length ? ' (offered: ' + me.platforms.join(', ') + ').' : '.')];
+		}
+		return [];
 	}
 
 	// downloadRequest saves the request as shown in Request YAML to the browser's downloads.
@@ -611,7 +636,7 @@
 
 	function setBusy(on) {
 		busy = on;
-		['checkButton', 'runButton', 'existing', 'template', 'platform', 'languageIso', 'notifyOk', 'notifyErr'].forEach(function (id) {
+		['checkButton', 'runButton', 'existing', 'template', 'languageIso', 'notifyOk', 'notifyErr'].forEach(function (id) {
 			$(id).disabled = on;
 		});
 		['requestButton', 'downloadButton'].forEach(function (id) { $(id).disabled = on; });
@@ -649,10 +674,9 @@
 					return null;
 				}
 				setProgress('Starting the run…');
-				var platform = $('platform').value;
 				return api('/api/submit', {
 					method: 'POST', headers: { 'content-type': 'application/json' },
-					body: JSON.stringify({ platform: platform, yaml: built.yaml }),
+					body: JSON.stringify({ yaml: built.yaml }),
 				}).then(function (result) {
 					var box = showMessage('ok', (fromRequest ? 'Started the run of ' + requestFile.name + ' on ' :
 						existing ? 'Started the run on Input/' + folder.root + '/ on ' :
@@ -670,19 +694,8 @@
 		});
 	}
 
-	// offerPlatforms removes the platforms this customer is not offered (the run Worker's
-	// /api/me, from the customer's configuration) and keeps the stored choice if it is offered.
-	function offerPlatforms(offered, stored) {
-		var sel = $('platform');
-		Array.prototype.slice.call(sel.options).forEach(function (opt) {
-			if (offered.indexOf(opt.value) < 0) sel.removeChild(opt);
-		});
-		if (stored && offered.indexOf(stored) >= 0) sel.value = stored;
-		if (sel.options.length === 0) showMessage('err', 'No platform is offered here; ask the operator.');
-	}
-
 	function platformName(platform) {
-		return platform === 'modal' ? 'Modal' : platform === 'runpod_pod' ? 'RunPod pod' : 'RunPod';
+		return platform === 'modal' ? 'Modal' : platform === 'runpod_pod' ? 'RunPod pod' : platform === 'runpod' ? 'RunPod' : platform;
 	}
 
 	// addLogLinks adds where to follow the run's log to the message about the submit: the platform's
@@ -728,7 +741,6 @@
 
 	function init() {
 		var store = loadStore();
-		if (store.platform) $('platform').value = store.platform;
 
 		var dz = $('dropzone');
 		dz.addEventListener('dragover', function (e) { e.preventDefault(); dz.classList.add('over'); });
@@ -756,7 +768,7 @@
 		dz.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('folderInput').click(); } });
 		$('folderInput').addEventListener('change', function () { setFolder(filesFromInput(this.files), 'upload'); this.value = ''; });
 
-		['languageIso', 'notifyOk', 'notifyErr', 'platform', 'redoTraining'].forEach(function (id) {
+		['languageIso', 'notifyOk', 'notifyErr', 'redoTraining'].forEach(function (id) {
 			$(id).addEventListener('input', updatePreview);
 			$(id).addEventListener('change', updatePreview);
 		});
@@ -809,7 +821,8 @@
 			$('username').value = who.username;
 			$('notifyOk').value = store.notifyOk || (who.email + ', ' + DEFAULT_NTFY);
 			$('notifyErr').value = store.notifyErr || (who.email + ', ' + DEFAULT_NTFY);
-			offerPlatforms(who.platforms || [], store.platform);
+			me.platforms = who.platforms || [];
+			if (me.platforms.length === 0) showMessage('err', 'No platform is offered here; ask the operator.');
 			updatePreview();
 		}).catch(function (err) { showMessage('err', 'Cannot tell who is signed in: ' + err.message); });
 

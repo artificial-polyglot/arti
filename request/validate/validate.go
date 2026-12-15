@@ -30,8 +30,9 @@ func (r *RequestValidator) Validate(req *request.Request) {
 	r.checkRun(&req.Run)
 }
 
-// checkRun checks only run.platform: the run section is information the run Worker writes, and
-// nothing in it changes the run.
+// checkRun checks only run.platform, which a template gives to say where the run page submits the
+// request.  The rest of the run section is information the run Worker writes, and nothing in it
+// changes the run.
 func (r *RequestValidator) checkRun(run *request.Run) {
 	if run.Platform != `` && !slices.Contains(request.RunPlatforms, run.Platform) {
 		r.add(`run.platform must be one of ` + strings.Join(request.RunPlatforms, `, `) + `, not ` + run.Platform)

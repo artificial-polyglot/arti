@@ -24,13 +24,28 @@ const EnvConfigDir = "ARTI_CONFIG_DIR"
 const SiblingDir = "arti_config"
 
 type Operator struct {
-	Docker     Docker     `yaml:"docker"`
-	Cloudflare Cloudflare `yaml:"cloudflare"`
-	Storage    Storage    `yaml:"storage"`
-	Job        Job        `yaml:"job"`
-	Pod        Pod        `yaml:"pod"`
-	Modal      Modal      `yaml:"modal"`
-	Ntfy       Ntfy       `yaml:"ntfy"`
+	Docker     Docker         `yaml:"docker"`
+	Cloudflare Cloudflare     `yaml:"cloudflare"`
+	Storage    Storage        `yaml:"storage"`
+	Job        Job            `yaml:"job"`
+	Pod        Pod            `yaml:"pod"`
+	RunPod     OperatorRunPod `yaml:"runpod"`
+	Modal      Modal          `yaml:"modal"`
+	Ntfy       Ntfy           `yaml:"ntfy"`
+	Access     OperatorAccess `yaml:"access"`
+}
+
+// OperatorRunPod holds the operator's RunPod settings that every customer's endpoint shares.
+type OperatorRunPod struct {
+	// Registry is the id of the RunPod container registry credential (Docker Hub login) that
+	// image set puts on every endpoint; empty while the repository is public.
+	Registry string `yaml:"registry"`
+}
+
+// OperatorAccess lists the operator's sign-in addresses, which access push adds to every
+// customer's Access policy.
+type OperatorAccess struct {
+	Emails []string `yaml:"emails"`
 }
 
 type Docker struct {
@@ -179,6 +194,8 @@ var (
 	// VersionPattern is the form build accepts for a new tag.
 	VersionPattern = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+$`)
 	namePattern    = regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
+	emailPattern   = regexp.MustCompile(`^[^@\s]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$`)
+	domainPattern  = regexp.MustCompile(`^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$`)
 	knownPlatforms = []string{"runpod", "pod", "modal"}
 )
 
@@ -216,8 +233,16 @@ func (c *Config) Check() []string {
 	need("modal.gpu", op.Modal.GPU)
 	need("ntfy.build_topic", op.Ntfy.BuildTopic)
 
+	for _, e := range op.Access.Emails {
+		if !emailPattern.MatchString(e) {
+			add("operator.yaml: access.emails: %q is not an email address", e)
+		}
+	}
 	hostOwner := map[string]string{}
-	bucketOwner := map[string]string{}
+	// Input and models buckets may be shared between customers (FCBH groups that train and use the
+	// same models); an output bucket never is, in any role.
+	type bucketUse struct{ customer, word string }
+	bucketUses := map[string][]bucketUse{}
 	endpointOwner := map[string]string{}
 	environmentOwner := map[string]string{}
 	claim := func(owners map[string]string, what, value, cust string) {
@@ -257,7 +282,22 @@ func (c *Config) Check() []string {
 			if b == "" {
 				add("%s: buckets.%s is missing", file, word)
 			}
-			claim(bucketOwner, "bucket", b, name)
+			if b != "" && !slices.Contains(bucketUses[b], bucketUse{name, word}) {
+				bucketUses[b] = append(bucketUses[b], bucketUse{name, word})
+			}
+		}
+		for _, e := range cust.Access.Emails {
+			if !emailPattern.MatchString(e) {
+				add("%s: access.emails: %q is not an email address", file, e)
+			}
+		}
+		for _, d := range cust.Access.EmailDomains {
+			if !domainPattern.MatchString(d) {
+				add("%s: access.email_domains: %q is not a domain such as example.org", file, d)
+			}
+		}
+		if len(cust.Access.IdPGroups) > 0 {
+			add("%s: access.idp_groups is not supported yet (it needs the customer's identity provider in Zero Trust); use emails or email_domains", file)
 		}
 		if len(cust.Platforms) == 0 {
 			add("%s: platforms is empty", file)
@@ -278,6 +318,18 @@ func (c *Config) Check() []string {
 		}
 		claim(endpointOwner, "RunPod endpoint", cust.RunPod.Endpoint, name)
 		claim(environmentOwner, "Modal environment", cust.Modal.Environment, name)
+	}
+	for b, uses := range bucketUses {
+		for _, out := range uses {
+			if out.word != "output" {
+				continue
+			}
+			for _, other := range uses {
+				if other.customer != out.customer {
+					add("bucket %s is %s.yaml's output bucket and %s.yaml's %s bucket; an output bucket is never shared", b, out.customer, other.customer, other.word)
+				}
+			}
+		}
 	}
 	if len(c.Customers) == 0 {
 		add("customers/ has no customer files; at least dev.yaml is needed")

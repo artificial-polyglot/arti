@@ -103,6 +103,9 @@ func workersDeploy(opt options, names []string) error {
 		if len(hosts) == 0 {
 			return fmt.Errorf("no customer has a %s. hostname", w.name)
 		}
+		if err := checkAccessCovers(cfg, hosts); err != nil {
+			return err
+		}
 		path := filepath.Join(artiDir, w.dir, w.toml)
 		if err := os.WriteFile(path, []byte(workerToml(cfg, w, hosts, commit)), 0o644); err != nil {
 			return err

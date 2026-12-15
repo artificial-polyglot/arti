@@ -134,3 +134,52 @@ func runpodAPIForTest(url string) func() {
 	runpodAPI = url
 	return func() { runpodAPI = old }
 }
+
+// fakeEndpoint is one serverless endpoint whose PATCHes change it, for runpodInstall.
+type fakeEndpoint struct {
+	mu    sync.Mutex
+	state map[string]any
+}
+
+func (f *fakeEndpoint) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	switch {
+	case strings.HasSuffix(r.URL.Path, "/health"):
+		json.NewEncoder(w).Encode(endpointHealth{Jobs: map[string]int{}, Workers: map[string]int{}})
+	case strings.HasSuffix(r.URL.Path, "/account/secrets") && r.Method == http.MethodGet:
+		w.Write([]byte(`{"secrets":[]}`))
+	case strings.Contains(r.URL.Path, "/account/secrets"):
+	case r.Method == http.MethodGet:
+		json.NewEncoder(w).Encode(f.state)
+	case r.Method == http.MethodPatch:
+		var body map[string]any
+		json.NewDecoder(r.Body).Decode(&body)
+		for k, v := range body {
+			f.state[k] = v
+		}
+	}
+}
+
+func TestRunpodInstallRegistryAndDisk(t *testing.T) {
+	t.Setenv("RUNPOD_API_KEY", "test")
+	workerPoll = 10 * time.Millisecond
+	f := &fakeEndpoint{state: map[string]any{"image": "old", "disk": 5, "workers": map[string]any{"max": 1, "min": 0}}}
+	srv := httptest.NewServer(f)
+	defer srv.Close()
+	defer runpodAPIForTest(srv.URL)()
+	defer runpodJobAPIForTest(srv.URL)()
+	cfg := &config.Config{}
+	cfg.Operator.RunPod.Registry = "reg123"
+	c := config.Customer{Customer: "qa", RunPod: config.CustomerRunPod{Endpoint: "ep"}}
+	shared := map[string]string{}
+	for _, n := range sharedSecrets {
+		shared[n] = "v"
+	}
+	if _, err := runpodInstall(cfg, c, "repo:v1", shared, "dbp"); err != nil {
+		t.Fatal(err)
+	}
+	if f.state["registry"] != "reg123" || f.state["image"] != "repo:v1" || f.state["disk"] != float64(100) {
+		t.Errorf("endpoint after image set: %v", f.state)
+	}
+}

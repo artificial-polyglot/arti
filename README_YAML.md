@@ -439,9 +439,19 @@ database:
 
 ### Run Record
 
-Written by the run page, not by you.  When a request is submitted, the run Worker adds a `run`
-section saying where and how it ran, replacing any `run` section already in the request.  Only
-the fields that apply to the chosen platform are written.  arti logs it at the start of the run
+A template gives only `run.platform`: where the run page submits the request (`runpod`,
+`runpod_pod` or `modal`).  The page has no platform choice; to run somewhere else, download the
+request, change `run.platform`, and drop the file on the page.  The platform must be one the
+customer is offered.
+
+```yaml
+run:
+  platform: runpod
+```
+
+Everything else is written by the run page, not by you.  When a request is submitted, the run
+Worker writes the `run` section again, keeping only `platform` and adding where and how it ran.
+Only the fields that apply to that platform are written.  arti logs it at the start of the run
 (with the build, `arti=vX.Y.Z`, and the job or pod id) and keeps it with the request, for example
 in a trained model's `arti_request.yaml`.  Nothing in it changes what the run does.
 

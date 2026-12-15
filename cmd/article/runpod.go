@@ -119,7 +119,20 @@ func runpodInstall(cfg *config.Config, c config.Customer, image string, shared m
 			fmt.Printf("  endpoint %s: removing %s from its environment\n", endpoint, name)
 		}
 	}
-	if err := rp.call(http.MethodPatch, url, map[string]any{"image": image, "env": env}, nil); err != nil {
+	patch := map[string]any{"image": image, "env": env}
+	if before.Disk < endpointDiskGB {
+		patch["disk"] = endpointDiskGB
+		fmt.Printf("  endpoint %s: raising its container disk from %d GB to %d GB\n", endpoint, before.Disk, endpointDiskGB)
+	}
+	if registry := cfg.Operator.RunPod.Registry; registry != "" {
+		patch["registry"] = registry
+		if before.Registry != registry {
+			fmt.Printf("  endpoint %s: setting its registry credential to %s (operator.yaml runpod.registry)\n", endpoint, registry)
+		}
+	} else if before.Registry == "" {
+		fmt.Printf("  endpoint %s has no registry credential; if the repository is private, set runpod.registry in operator.yaml\n", endpoint)
+	}
+	if err := rp.call(http.MethodPatch, url, patch, nil); err != nil {
 		return "", err
 	}
 	var after endpointInfo
@@ -129,6 +142,12 @@ func runpodInstall(cfg *config.Config, c config.Customer, image string, shared m
 	if after.Image != image {
 		return "", fmt.Errorf("endpoint %s reports image %s, not %s", endpoint, after.Image, image)
 	}
+	if after.Disk < endpointDiskGB {
+		return "", fmt.Errorf("endpoint %s reports a %d GB container disk, not %d GB; RunPod did not take the change", endpoint, after.Disk, endpointDiskGB)
+	}
+	if registry := cfg.Operator.RunPod.Registry; registry != "" && after.Registry != registry {
+		return "", fmt.Errorf("endpoint %s reports registry credential %q, not %s; set it in the RunPod console", endpoint, after.Registry, registry)
+	}
 	if !maps.Equal(after.Env, env) {
 		return "", fmt.Errorf("endpoint %s's environment is not what was set; check it in the RunPod console", endpoint)
 	}
@@ -136,10 +155,17 @@ func runpodInstall(cfg *config.Config, c config.Customer, image string, shared m
 	return rp.restartWorkers(endpoint, url, image)
 }
 
+// endpointDiskGB is the container disk every endpoint gets at least: the image (conda, torch and
+// the baked-in base models) and a run's data.  dev's endpoint has had 100 GB from the start;
+// RunPod's console gives a new endpoint less and has no field to change it.
+const endpointDiskGB = 100
+
 type endpointInfo struct {
-	Image   string            `json:"image"`
-	Env     map[string]string `json:"env"`
-	Workers json.RawMessage   `json:"workers"`
+	Image    string            `json:"image"`
+	Registry string            `json:"registry"`
+	Disk     int               `json:"disk"`
+	Env      map[string]string `json:"env"`
+	Workers  json.RawMessage   `json:"workers"`
 }
 
 // putSecrets creates each RunPod secret, or replaces the value of one that exists.  RunPod never

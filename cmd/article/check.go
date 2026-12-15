@@ -73,6 +73,14 @@ func configCheck(opt options) error {
 	} else {
 		problems = append(problems, drift...)
 	}
+	if drift, notes, err := accessDrift(cfg); err != nil {
+		problems = append(problems, "could not read Cloudflare Access: "+err.Error())
+	} else {
+		problems = append(problems, drift...)
+		for _, n := range notes {
+			fmt.Println("note:", n)
+		}
+	}
 	if files, err := cfg.Uncommitted(); err != nil {
 		problems = append(problems, err.Error())
 	} else if len(files) > 0 {
@@ -85,6 +93,6 @@ func configCheck(opt options) error {
 	if len(problems) > 0 {
 		return fmt.Errorf("%d problems", len(problems))
 	}
-	fmt.Println("ok (the files, secrets, image tag and KV; Worker secrets can't be read back, and deployed Workers are not compared)")
+	fmt.Println("ok (the files, secrets, image tag, KV and Access; Worker secrets can't be read back, and deployed Workers are not compared)")
 	return nil
 }

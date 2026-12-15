@@ -75,13 +75,37 @@ func TestCheckFindsProblems(t *testing.T) {
 	for _, want := range []string{
 		`dev.yaml: customer is "acme"`,
 		"timeout_minutes must be more than 0",
-		"bucket arti-input is in both dev.yaml and test2.yaml",
+		"bucket arti-output is dev.yaml's output bucket and test2.yaml's output bucket",
 		"hostname run.arti2.workers.dev is in both",
 		"RunPod endpoint gb0sb7j7fauouy is in both",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("problems lack %q; got:\n%s", want, got)
 		}
+	}
+}
+
+// Input and models buckets may be shared; an output bucket may not be, in any role.
+func TestSharedBuckets(t *testing.T) {
+	dir := copyExample(t)
+	data, _ := os.ReadFile(filepath.Join(dir, "customers/dev.yaml"))
+	second := strings.Replace(string(data), "customer: dev", "customer: obt", 1)
+	second = strings.Replace(second, "output: arti-output", "output: arti-obt-output", 1)
+	second = strings.Replace(second, "run.arti2.workers.dev, view.arti2.workers.dev", "run.obt.example.org, view.obt.example.org", 1)
+	second = strings.Replace(second, "gb0sb7j7fauouy", "otherendpoint", 1)
+	second = strings.Replace(second, "environment: main", "environment: obt", 1)
+	_ = os.WriteFile(filepath.Join(dir, "customers/obt.yaml"), []byte(second), 0o644)
+	cfg, err := Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := cfg.Check(); len(got) > 0 {
+		t.Errorf("sharing input and models buckets: problems %v, want none", got)
+	}
+	_ = os.WriteFile(filepath.Join(dir, "customers/obt.yaml"), []byte(strings.Replace(second, "models: arti-models", "models: arti-output", 1)), 0o644)
+	cfg, _ = Load(dir)
+	if got := strings.Join(cfg.Check(), "\n"); !strings.Contains(got, "bucket arti-output is dev.yaml's output bucket and obt.yaml's models bucket") {
+		t.Errorf("an output bucket used as another's models bucket: problems %q", got)
 	}
 }
 
