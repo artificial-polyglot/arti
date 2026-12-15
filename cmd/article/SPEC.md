@@ -690,7 +690,7 @@ calls the Cloudflare and RunPod APIs directly.  Every command takes `--config-di
 | `config check` | 3.1 | nothing |
 | `config push` | 3.1, 3.3 | O1 |
 | `config get PATH` | prints one non-secret value (`customer.dev.runpod.endpoint`), for scripts | nothing |
-| `secret set [--customer c] NAME` | prompts without echoing, stores in the credential store | 2.4 |
+| `secret set NAME [--customer c]` | prompts without echoing, stores in the credential store | 2.4 |
 | `secrets push` | 3.2 | O3 |
 | `access push` | 3.5 | O7 |
 | `workers deploy` | 3.4; rebuilds `validate.wasm` if its source changed | O2, deployed |

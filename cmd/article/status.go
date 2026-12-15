@@ -48,7 +48,7 @@ func runpodStatus(rp runpodClient, endpoint, want string) string {
 		return "endpoint " + endpoint + ": " + err.Error()
 	}
 	if info.Image != want {
-		info.Image += " (NOT the customer's " + want + "; run article image set --customer)"
+		info.Image += " (NOT the customer's " + want + "; run article image set --customer NAME)"
 	}
 	h, err := rp.health(endpoint)
 	if err != nil {

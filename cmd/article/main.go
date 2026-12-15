@@ -4,12 +4,12 @@
 //	article config check
 //	article config push
 //	article config get PATH
-//	article secret set [--customer NAME] SECRET
+//	article secret set SECRET [--customer NAME]
 //	article secrets push [WORKER...]
 //	article workers deploy [WORKER...]
 //	article access push [--customer NAME]
 //	article build vX.Y.Z
-//	article image set [--customer NAME] [vX.Y.Z]
+//	article image set [vX.Y.Z] [--customer NAME]
 //	article status [--customer NAME]
 //
 // Every command takes --config-dir DIR; pushes, deploys and build take --dirty.
@@ -30,15 +30,17 @@ const usage = `usage:
   article config check                 check the files, secrets and what is deployed; changes nothing
   article config push                  write the configuration to Workers KV
   article config get PATH              print one value, such as customer.dev.runpod.endpoint
-  article secret set [--customer NAME] SECRET
+  article secret set SECRET [--customer NAME]
                                        store a secret in the credential store
   article secrets push [WORKER...]     set the Workers' secrets from the credential store
   article workers deploy [WORKER...]   generate the Workers' .toml files and deploy them
-  article access push                  create or update each customer's Access policy and application
+  article access push [--customer NAME]
+                                       create or update each customer's Access policy and application
   article build vX.Y.Z                 build and push the image, and record its tag
-  article image set [vX.Y.Z]           install each customer's image on RunPod and Modal; a tag
+  article image set [vX.Y.Z] [--customer NAME]
+                                       install each customer's image on RunPod and Modal; a tag
                                        needs --customer, and is written to that customer's file
-  article status                       each customer's pages, images, and running jobs
+  article status [--customer NAME]     each customer's pages, images, and running jobs
 
 --config-dir  the arti_config folder (default $ARTI_CONFIG_DIR, else arti_config beside the arti checkout)
 --dirty       run even if arti_config has uncommitted changes

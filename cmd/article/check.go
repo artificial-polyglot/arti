@@ -60,7 +60,7 @@ func configCheck(opt options) error {
 	for _, c := range cfg.Customers {
 		if secret.Get(c.Customer+"/FCBH_DBP_KEY") == "" {
 			problems = append(problems, fmt.Sprintf("secret %s/FCBH_DBP_KEY is not in the credential store; "+
-				"set it with article secret set --customer %s FCBH_DBP_KEY", c.Customer, c.Customer))
+				"set it with article secret set FCBH_DBP_KEY --customer %s", c.Customer, c.Customer))
 		}
 	}
 	// The Workers read storage.endpoint; arti's own tools read S3_ENDPOINT_URL.  Compared without

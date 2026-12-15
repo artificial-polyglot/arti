@@ -25,7 +25,7 @@ var sharedSecrets = []string{
 // installed, then written to that customer's file and committed in arti_config.
 func imageSet(opt options, args []string) error {
 	if len(args) > 1 {
-		return errors.New("usage: article image set [--customer NAME] [vX.Y.Z]")
+		return errors.New("usage: article image set [vX.Y.Z] [--customer NAME]")
 	}
 	newTag := ""
 	if len(args) == 1 {
@@ -82,7 +82,7 @@ func imageSet(opt options, args []string) error {
 	for _, c := range customers {
 		name := c.Customer + "/FCBH_DBP_KEY"
 		if dbpKeys[c.Customer] = secret.Get(name); dbpKeys[c.Customer] == "" {
-			missing = append(missing, name+" (article secret set --customer "+c.Customer+" FCBH_DBP_KEY)")
+			missing = append(missing, name+" (article secret set FCBH_DBP_KEY --customer "+c.Customer+")")
 		}
 	}
 	if len(missing) > 0 {

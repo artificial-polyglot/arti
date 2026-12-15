@@ -64,7 +64,7 @@ The full list, and which outputs use each, is in SPEC.md 2.4.  Only `FCBH_DBP_KE
 customer:
 
 ```bash
-go run ./cmd/article secret set --customer dev FCBH_DBP_KEY
+go run ./cmd/article secret set FCBH_DBP_KEY --customer dev
 ```
 
 ## 5. Check and push the configuration
