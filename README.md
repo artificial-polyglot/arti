@@ -20,6 +20,8 @@ Arti was developed pro bono, and is MIT-licensed.
 
 ## Setup
 
+To use Arti from its web pages, see [Using Arti](README_USER.md).
+
 To install Arti with your own accounts, see [Setting up arti from scratch](README_SETUP.md).
 
 ## Features

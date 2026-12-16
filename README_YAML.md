@@ -1,660 +1,298 @@
-# YAML Configuration Reference
+# Request Files
 
-This document provides comprehensive documentation for all available configuration options in the FCBH Dataset IO YAML request files.
+Every Arti run is described by one request file, written in YAML. Arti is a pipeline of
+steps, always run in the same order. The request says which steps to run, which method to use
+for a step that has more than one, and whether to start from the results of a past run.
 
-## Table of Contents
+The steps, in order:
 
-- [Example Configurations](#example-configurations)
-- [Required Fields](#required-fields)
-- [Optional Configuration Sections](#optional-configuration-sections)
-  - [Audio Data Sources](#audio-data-sources)
-  - [Text Data Sources](#text-data-sources)
-  - [Testament Selection](#testament-selection)
-  - [Processing Detail](#processing-detail)
-  - [Output Configuration](#output-configuration)
-  - [Speech-to-Text Options](#speech-to-text-options)
-  - [Timestamp Generation](#timestamp-generation)
-  - [Audio Proofing](#audio-proofing)
-  - [Text Comparison](#text-comparison)
-  - [Training Configuration](#training-configuration)
-  - [Database Configuration](#database-configuration)
-  - [Update DBP (Planned Feature)](#update-dbp-planned-feature)
-  - [Run Record](#run-record)
-- [Validation Rules](#validation-rules)
-- [Default Values](#default-values)
+1. [Identify the dataset](#1-identify-the-dataset)
+2. [Read the text](#2-read-the-text)
+3. [Read the audio](#3-read-the-audio)
+4. [Timestamps](#4-timestamps)
+5. [Training](#5-training)
+6. [Speech to text](#6-speech-to-text)
+7. [Filters](#7-filters)
+8. [Reports](#8-reports)
+9. [Notification](#9-notification)
 
-## Example Configurations
+A step the request does not mention is skipped. [Reusing a past run](#reusing-a-past-run)
+explains how to start from a saved database, and [Older options](#older-options) lists options
+kept for comparison and testing.
 
-We'll start with some handy examples to get you up and running quickly, then provide detailed explanations of all available options.
+## Templates and the run page
 
-### Basic Audio Proofing
+On the run page, a request is built from two parts:
+
+* **The template** chooses the steps and their settings. Templates are YAML files in the
+`templates` folder of the Models bucket, and are chosen from a list on the page.
+* **The page** fills in the identifying fields: the dataset name, username, language, email
+addresses, and the locations of the uploaded text and audio.
+
+So a template contains only the steps. This is the QA template, which trains a model, runs
+speech to text and the filters, and writes the compare report and timestamp files:
+
 ```yaml
-is_new: yes
-dataset_name: AudioProof_Example
-username: JohnDoe
-bible_id: ATIWBT
-
-testament:
-  nt: yes
-
-audio_data:
-  bible_brain:
-    mp3_64: yes
-
-text_data:
-  bible_brain:
-    text_usx_edit: yes
-
+is_new: true
 timestamps:
-  mms_align: yes
-
+    mms_align: true
 training2:
-  model_base: facebook/mms-1b
-  num_epochs: 16
-  warmup_pct: 20              # percent of num_epochs over which the learning rate rises from 0 (more than 0, at most 100)
-  # grad_accum: 2             # optional: add the gradients of 2 batches before each update, so
-  #                           # batch_mb: 2 trains like batch_mb: 4 in half the memory (for the Mac)
-
-speech_to_text:
-  qa_align: yes
-
-output:
-  proofing_report: yes
-```
-
-### Text Comparison
-```yaml
-is_new: no
-dataset_name: Compare_Example
-username: JohnDoe
-bible_id: ATIWBT
-
-compare:
-  html_report: yes
-  base_dataset: Original_Dataset
-  gordon_filter: 4
-  compare_settings:
-    lower_case: yes
-    remove_punctuation: yes
-    double_quotes:
-      normalize: yes
-```
-
-### Training Configuration
-```yaml
-is_new: yes
-dataset_name: Training_Example
-username: JohnDoe
-bible_id: ATIWBT
-
-testament:
-  nt: yes
-
-audio_data:
-  bible_brain:
-    mp3_64: yes
-
-text_data:
-  bible_brain:
-    text_usx_edit: yes
-
-training:
-  mms_adapter:
+    redo_training: false
+    model_base: facebook/mms-1b
+    sample_type: phrase
+    fa_prune_pct: 5.5
     batch_mb: 4
-    num_epochs: 16
-    learning_rate: 1e-03
-    warmum_pct: 12.0
-    grad_max_norm: 4.0
-
+    num_epochs: 32
+    learning_rate: 7E-05
+    warmup_pct: 5
+    grad_norm_max: 0.4
+    min_audio_sec: 0.5
+    use_bf16: true
+    logging_steps: 10
+speech_to_text:
+    qa_align: true
+    qa_align_phrases: true
+stt_filters:
+    space_hyphen: true
+    fa_boundary: true
+    char_pairs: true
+    hallucinations: true
+    missing_words: true
 output:
-  sqlite: yes
+    compare_report: true
+    timestamp_data: true
+run:
+    platform: runpod_pod
 ```
 
-## Required Fields
+A request file can also be downloaded from the run page, edited, and dropped back on the page.
 
-These fields must be present in every YAML configuration file:
+Request files are checked strictly: a misspelled or unknown field is an error, not ignored.
+`true` and `yes` are both accepted. Tabs are not allowed in YAML; indent with spaces.
+
+## 1. Identify the dataset
 
 ```yaml
-is_new: yes                    # Answer yes to start a new project, answer no to do further processing (avoiding unnecessary recomputation)
-dataset_name: Test1_ATIWBT     # unique name for this dataset (new if is_new: yes, reuse existing value if is_new: no)
-username: JohnDoe              # Your username for the system (used as a top-level folder for results)
-bible_id: ATIWBT               # One of these two fields is required (bible_id OR language_iso)
-language_iso: ati              # Alternative to bible_id - ISO 639-3 language code
+is_new: true                 # true for a new dataset; false to start from a saved database
+dataset_name: N2SKNBSP       # the dataset's name; spaces become underscores
+username: GaryNTest          # the top folder of the dataset's results in the Output bucket
+language_iso: skn            # ISO 639-3 code of the language
+bible_id: SKNBSP             # alternative to language_iso, for Bible Brain data
+testament:                   # optional; without it, every book given is processed
+    nt: true
+    nt_books: [MAT, MRK]     # or only these books
+    ot: true
+    ot_books: [GEN]
 ```
 
-**Note:** Either `bible_id` or `language_iso` must be provided, but not both.
+`dataset_name`, `username`, and either `language_iso` or `bible_id` are required. The run
+page fills these in.
 
-**Optional Language Override:**
-```yaml
-alt_language: eng                 # Force use of a specific language code (bypasses automatic language selection)
-```
+Two optional fields concern the model:
 
-**Note:** `alt_language` overrides automatic language selection for MMS ASR and other AI tools. Use this when you want to force a specific language instead of letting the system find the closest supported language.
+* `use_model` - use the model trained for another dataset, such as one in a closely related
+language, instead of this dataset's own. It cannot be used in a request that trains.
+* `alt_language` - the language code to give the base MMS model in forced alignment, when it
+should differ from `language_iso`.
 
-**Optional Model Override:**
-```yaml
-use_model: N2SKNBSP               # Use the model trained on this dataset (default: dataset_name)
-```
+`run.platform` says where the run page sends the request: `runpod`, `runpod_pod` or `modal`.
+The template gives it. When the run is submitted, the run page adds the rest of the `run`
+section, recording who submitted it, when, and with which image. That record changes nothing
+about the run.
 
-**Note:** `use_model` names the dataset whose trained model inference uses (`qa_align`, `chapter_align`): for example an OBT run on new audio, using the model trained on a closely related language's dataset.  The model is found as for `dataset_name`: the newest version in `<model_base>/<use_model>/` in the models bucket, or else one in the language folder that was trained on that dataset.  A request that trains (`training2.num_epochs`) always uses its own dataset's model, so `use_model` naming another dataset is an error there.
-
-## Optional Configuration Sections
-
-### Audio Data Sources
-
-Choose one audio data source (only one can be selected):
-
-```yaml
-audio_data:
-  bible_brain:                 # If using Bible Brain, mark ONE desired type only
-    mp3_64: yes                # Mark yes for 64 kbps MP3
-    mp3_16: yes                # Mark yes for 16 kbps MP3
-    opus: yes                   # Mark yes for OPUS format
-    set_type_code: "audio"     # Optional: prefer specific fileset type ("audio" or "audio_drama")
-  file: /directory/{mediaId}/*.wav          # Local file path (include twice for OT and NT)
-  aws_s3: s3://Input/MyFolder/audio/*.mp3  # S3 path: s3://Input/, s3://Output/ or s3://Models/, never a bucket name
-  post: {mediaId}_{A/Bseq}_{book}_{chapter}_{verse}-{chapter_end}_{verse_end}  # File path pattern for multipart uploads (see [Multipart Uploads](#multipart-uploads) section)
-  no_audio: yes                # If no audio processing is needed
-```
-
-**Default:** `no_audio: yes`
-
-**Note:** If multiple Bible Brain options are specified, the system uses the first one given (in the order listed above).
-
-**Fileset Type Selection (`set_type_code`):**
-
-When multiple filesets are available for the same Bible (e.g., N1DA and N2DA), you can specify which type to prefer:
-
-- **`"audio"`**: Prefer filesets without background music (e.g., ENGNIVN1DA)
-- **`"audio_drama"`**: Prefer filesets with background music (e.g., ENGNIVN2DA)
-
-**How it works:**
-1. The system first tries to find a fileset matching your specified `set_type_code`
-2. If no match is found, it falls back to the default behavior (audio_drama first, then audio)
-3. This allows you to explicitly choose between N1DA vs N2DA variants when both are available
-
-**Example:**
-```yaml
-audio_data:
-  bible_brain:
-    mp3_64: yes
-    set_type_code: "audio"  # Prefer N1DA (without music) over N2DA (with music)
-```
-
-
-### Text Data Sources
-
-Choose one text data source (only one can be selected):
+## 2. Read the text
 
 ```yaml
 text_data:
-  bible_brain:                 # If using Bible Brain, mark ONE desired type only
-    text_usx_edit: yes         # Mark yes for USX with text not in audio removed
-    text_plain_edit: yes       # Mark yes for plain text with headings added to match audio
-    text_plain: yes            # Mark yes for DBP plain text
-  file: /directory/{mediaId}/*.usx          # Local file path (include twice for OT and NT)
-  aws_s3: s3://Input/MyFolder/text/*.usx  # S3 path: s3://Input/, s3://Output/ or s3://Models/, never a bucket name
-  post: {mediaId}_{A/Bseq}_{book}_{chapter}_{verse}-{chapter_end}_{verse_end}  # File path pattern for multipart uploads (see [Multipart Uploads](#multipart-uploads) section)
-  no_text: yes                 # If no text processing is needed
+    aws_s3: s3://Input/N2SKNBSP/text/*.usx
 ```
 
-**Default:** `no_text: yes`
+Give one source:
 
-**Note:** If multiple Bible Brain options are specified, the system uses the first one given (in the order listed above).
+| Field | Source |
+|---|---|
+| `aws_s3` | Files in a bucket. Name the bucket as `Input`, `Output` or `Models`, never by its real name. The run page fills this in for the files it uploads. |
+| `bible_brain` | Download from Bible Brain: `text_usx_edit`, `text_plain_edit` or `text_plain`. Needs `bible_id`. |
+| `file` | Files on the machine running Arti, for local testing. |
 
-### Testament Selection
+Without `text_data`, no text is read. The file types and the cleaning of USX and USFM are
+described in [README.md](README.md#input-formats-supported).
 
-The server will process all of the data provided, but one can limit processing to portions of the Bible using the testament section:
-
-```yaml
-testament:
-  nt: yes                      # Mark yes for entire New Testament
-  nt_books: [MAT,MRK,LUK,JHN]  # To process part of the NT, list specific USFM NT book codes
-  ot: yes                      # Mark yes for entire Old Testament
-  ot_books: [GEN,EXO,LEV,NUM]  # To process part of the OT, list specific USFM OT book codes
-```
-
-**Default:** If no testament is specified, `nt: yes` is assumed.
-
-**Note:** `nt` and `nt_books` are **not mutually exclusive** - you can specify both. If `nt: yes` is set, the entire New Testament will be processed regardless of `nt_books`. Similarly, `ot` and `ot_books` can be used together, with `ot: yes` taking precedence over `ot_books`.
-
-### Processing Detail
-
-Most of the server's processing is by lines of verses or script, but the data can be segmented into words using the detail section:
+A script can be read by script line, or by verse:
 
 ```yaml
 detail:
-  lines: yes                   # Mark yes to process script lines
-  words: yes                   # Mark yes to process individual words
+    verses: true             # the default: verses
+    lines: true              # or: script lines
 ```
 
-**Default:** `lines: yes`
-
-### Output Configuration
-
-Specify the format and location of output files. **Multiple output formats can be generated in a single run**:
+## 3. Read the audio
 
 ```yaml
-output:
-  csv: yes                     # Mark yes for CSV output
-  json: yes                    # Mark yes for JSON output
-  sqlite: yes                  # Mark yes for SQLite database output
-  proofing_report: yes         # HTML proofing report (requires speech_to_text.qa_align)
-  compare_report: yes          # HTML ASR-vs-text compare report (requires speech_to_text.qa_align)
-  timestamp_data: yes          # Timestamp data (not yet implemented)
+audio_data:
+    aws_s3: s3://Input/N2SKNBSP/audio/*.mp3
 ```
 
-**Multiple Formats:** You can enable any combination of outputs simultaneously. Each is generated as a separate file, and all outputs are uploaded to the S3 output bucket at the end of the run.
+The sources are the same as for text: `aws_s3`, `file`, or `bible_brain` with one of
+`mp3_64`, `mp3_16` or `opus`. For Bible Brain, `set_type_code: audio` prefers a recording without
+background music, and `audio_drama` one with it. Without `audio_data`, no audio is read.
 
-**Reports:** `proofing_report` and `compare_report` read the results of `speech_to_text.qa_align`.  Request `qa_align` in the same run, or use `is_new: no` with an existing database (`database.aws_s3`) that already has qa_align results and no other speech_to_text.
+## 4. Timestamps
 
-### Speech-to-Text Options
-
-Choose speech-to-text method (only one can be selected):
-
-```yaml
-speech_to_text:
-  mms_asr: yes                 # Use Meta's multilingual MMS model (supports 1,100+ languages)
-  adapter_asr: yes             # Use language-specific MMS adapter (requires prior training)
-  qa_align: yes                # ASR and forced alignment with the trained model (training2); feeds the proofing and compare reports
-  qa_align_phrases: yes        # with qa_align: transcribe each verse in pieces cut at its phrases, not whole
-  whisper:                     # Use OpenAI's Speech-to-Text model
-    model:                     # Choose one Whisper model size
-      large: yes               # Most accurate, slowest
-      medium: yes              # Good balance
-      small: yes               # Faster, less accurate
-      base: yes                # Fast, basic accuracy
-      tiny: yes                # Fastest, least accurate
-  no_speech_to_text: yes       # If speech-to-text is not needed
-```
-
-**Default:** `no_speech_to_text: yes`
-
-**Note:** `no_speech_to_text` operates similarly to `no_training` - speech_to_text is enabled if options are given, but then disabled/ignored if "no_speech_to_text: yes" is also given.
-
-**MMS ASR vs Adapter ASR:**
-
-- **`mms_asr`**: Uses Meta's pre-trained multilingual MMS model (`facebook/mms-1b-all`) that supports 1,100+ languages out-of-the-box. The system automatically selects the best supported language if your target language isn't directly supported. (Note: This is different from Meta's zero-shot MMS model, which is not currently exposed through the YAML configuration.)
-
-**Language Selection Process:**
-1. If `alt_language` is specified in your YAML, that language is used directly (bypassing automatic selection)
-2. If your target language isn't supported by MMS, the system uses a **Glottolog language graph** to find the closest supported language
-3. The search traverses up and down the language hierarchy graph to find the nearest supported language
-4. Distance is measured by the number of intervening nodes in the graph
-5. The system logs which language was selected and the distance from your target language
-
-- **`adapter_asr`**: Uses a language-specific adapter trained on your audio data. The adapter files must exist from a previous training run (either in the same submission with `training.mms_adapter` or from a prior submission). The adapter is stored locally and provides better accuracy for your specific language/dialect but only works for languages you've trained.
-
-**When to use each:**
-- Use `mms_asr` for quick testing or languages already well-supported by MMS
-- Use `adapter_asr` for better accuracy on specific languages/dialects after training
-
-**Workflow Options:**
-- **Train and use in same submission**: Include both `training.mms_adapter` and `speech_to_text.adapter_asr` in the same YAML
-- **Use pre-existing adapter**: Include only `speech_to_text.adapter_asr` if adapter files already exist from a previous training run (and use "is_new: no")
-- **Training only**: Include only `training.mms_adapter` to train an adapter for future use
-
-### Timestamp Generation
-
-Choose timestamp generation method (only one can be selected):
+Forced alignment finds where each verse, word and character is spoken. Choose one method:
 
 ```yaml
 timestamps:
-  bible_brain: yes             # Use Bible Brain timestamps (not recommended - last verse has no ending timestamp)
-  mms_fa_verse: yes            # Compute timestamps using MMS forced alignment
-  mms_align: yes               # Second method for computing timestamps with word/verse scores
-  chapter_align: yes           # Verse timestamps by aligning whole chapters with the trained model (training2 model_base)
-  no_timestamps: yes           # If timestamps are not needed
+    mms_align: true
 ```
 
-**Default:** `no_timestamps: yes`
+| Method | Use |
+|---|---|
+| `mms_align` | The standard method: the base MMS model, with times and scores for every character, word and verse. Needed before training. |
+| `chapter_align` | Aligns whole chapters with a trained model (`training2.model_base`, and `use_model` for another dataset's model). Verse times only. For audio, such as oral Bible translation, that the base model cannot align with its text. |
+| `bible_brain` | Uses the timestamps published in Bible Brain. |
 
-**Note:** Multiple timestamp options cannot be specified - the system will return a validation error if more than one is selected.
+Timestamps need both text and audio. The methods are described in
+[README.md](README.md#audio-delineation).
 
-**Note:** `mms_align` automatically sets `detail.words: yes` as a prerequisite (see [Processing Detail](#processing-detail) section).
+## 5. Training
 
-**Note:** `chapter_align` aligns each chapter's text to its audio in one piece, with the model that `training2` has already trained for this dataset (`model_base`), not the base MMS model.  It writes verse timestamps only, which `speech_to_text: qa_align` then uses; it writes no word timestamps.  It is meant for audio, such as OBT, aligned with a related language's model.
+Trains a speech recognition model for the dataset. Training runs when `num_epochs` is given:
 
-### Audio Proofing
+```yaml
+training2:
+    redo_training: true
+    model_base: facebook/mms-1b
+    sample_type: phrase
+    fa_prune_pct: 5.5
+    num_epochs: 32
+    ...
+```
 
-The audio proofing report is now requested in the `output` section, not in a separate `audio_proof` section:
+| Field | Meaning |
+|---|---|
+| `model_base` | The pretrained model to start from, such as `facebook/mms-1b` or `facebook/mms-300m`. |
+| `sample_type` | What one training sample is: `verse`, `phrase` or `word`. |
+| `fa_prune_pct` | The percentage of samples with the lowest forced alignment scores to leave out of training, as likely errors. |
+| `num_epochs` | The most epochs to train. |
+| `redo_training` | Train again even if the dataset already has a model. Otherwise an existing model is used. |
+| `batch_mb`, `grad_accum` | Batch size in megabytes of audio, and the batches added together before each update. |
+| `learning_rate`, `warmup_pct`, `grad_norm_max` | The learning rate, the percentage of training over which it warms up, and the gradient clipping limit. |
+| `min_audio_sec`, `use_bf16`, `logging_steps` | The shortest sample, whether to compute in bfloat16 on CUDA, and how often to log. |
+
+All fields except `redo_training` and `grad_accum` are required when training. Training needs
+timestamps from `mms_align`, in this run or in the saved database. How training works is
+described in [README.md](README.md#training).
+
+The settings in the current templates are the result of extensive testing on many languages.
+Keep them unless you are testing a change.
+
+## 6. Speech to text
 
 ```yaml
 speech_to_text:
-  qa_align: yes                # ASR and forced alignment using the model trained for the language
+    qa_align: true
+    qa_align_phrases: true
+```
+
+`qa_align` transcribes each verse with the trained model, and aligns the text to the same audio.
+With `qa_align_phrases`, each verse is transcribed in pieces cut at its phrases, which avoids
+dropped phrases with a model trained on phrases. It needs the phrases that training with
+`sample_type: phrase` records, in this run or in the saved database. Speech to text
+needs audio, and a trained model: from this run, from a past run, or named by `use_model`.
+
+After speech to text, a validation report of the training is written automatically.
+
+## 7. Filters
+
+The filters remove differences most likely caused by speech to text rather than by the reader.
+Each is turned on separately, and they run in this order:
+
+```yaml
+stt_filters:
+    space_hyphen: true       # spaces and hyphens
+    fa_boundary: true        # verse boundaries placed wrongly by forced alignment
+    char_pairs: true         # characters commonly written for one another
+    hallucinations: true     # added words the audio has no time for
+    missing_words: true      # missing words the base model found in the audio
+```
+
+When any filter is on, a filter report is also written. The filters are described in
+[README.md](README.md#filters).
+
+## 8. Reports
+
+```yaml
 output:
-  proofing_report: yes         # HTML proofing report
-  compare_report: yes          # HTML comparison of ASR to the text (optional)
+    compare_report: true
+    proofing_report: true
+    timestamp_data: true
 ```
 
-**What audio proofing does:**
-- Uses the forced alignment scores and ASR transcripts from `qa_align` to highlight words that are probably wrong in the audio
-- Generates an interactive HTML report with audio playback of specific verses
+| Report | Contents |
+|---|---|
+| `compare_report` | The text compared with the transcript, with an audio player and karaoke highlighting ([README.md](README.md#comparison)). |
+| `proofing_report` | Words likely to be wrong in the audio, from the forced alignment scores and pauses. |
+| `timestamp_data` | Timestamps of every verse, word and character, as CSV files and one JSON file. |
 
-**Requirements:**
-- For new datasets: requires `speech_to_text.qa_align: yes`, with a trained model (`training2`, in this run or a previous one)
-- For existing datasets: use `is_new: no` and `database.aws_s3` pointing to a database that already has qa_align results
+`compare_report` and `proofing_report` need the results of `qa_align`, from this run or from a
+saved database.
 
-### Text Comparison
-
-Compare text between two different datasets:
+## 9. Notification
 
 ```yaml
-compare:
-  html_report: yes             # Mark yes to receive HTML comparison report
-  base_dataset: dataset_name   # Name of dataset to compare to this one
-  gordon_filter: 4             # Optional filter: ignore differences that occur more than N times (4 = ignore if same difference appears >4 times)
-  compare_settings:            # Text normalization settings
-    lower_case: yes            # Convert to lowercase
-    remove_prompt_chars: yes   # Remove prompt characters found in audio transcript
-    remove_punctuation: yes    # Remove punctuation
-    double_quotes:             # Choose no more than one
-      remove: yes              # Remove all double quotes (", ", », «)
-      normalize: yes           # Convert all double quotes to ASCII " (", ", », « → ")
-    apostrophe:                # Choose no more than one
-      remove: yes              # Remove all apostrophes (', ', ', ')
-      normalize: yes           # Convert all apostrophes to ASCII ' (', ', ', ' → ')
-    hyphen:                    # Choose no more than one
-      remove: yes              # Remove all hyphens (–, —, ‐, ‑, etc.)
-      normalize: yes           # Convert all hyphens to ASCII - (–, —, ‐, ‑ → -)
-    diacritical_marks:         # Choose no more than one
-      remove: yes              # Remove all diacritical marks (é → e, ñ → n)
-      normalize_nfc: yes       # Unicode NFC: Canonical composition (é → é, most compact)
-      normalize_nfd: yes       # Unicode NFD: Canonical decomposition (é → e + ́)
-      normalize_nfkc: yes      # Unicode NFKC: Compatibility composition (² → 2, then compose)
-      normalize_nfkd: yes      # Unicode NFKD: Compatibility decomposition (² → 2, separate marks)
+notify_ok: [someone@example.org]
+notify_err: [someone@example.org, ntfy/arti-errors]
 ```
 
-**Relationship between Audio Proofing and Text Comparison:**
+`notify_ok` is told when a run succeeds, with the reports attached, and `notify_err` when it
+fails, with the error and the log. An entry is an email address, `ntfy/<topic>` for a push
+notification, or `sqs/<queue>` for a message on an Amazon SQS queue. The run page fills these in.
 
-Both generate HTML reports, but serve different purposes:
+Every run's request, log, database and reports are saved in the Output bucket whatever the
+request says (see [Courier](README.md#courier)).
 
-- **Audio Proofing (`output.proofing_report`)**: Uses the forced alignment scores and ASR transcripts from `speech_to_text.qa_align`, produced with a model trained for the language, to highlight words that are probably wrong in the audio.
+## Reusing a past run
 
-- **Text Comparison (`compare.html_report`)**: Compares text between two different datasets. It is most often used to compare USX or Script text to text generated by speech to text, such as mms_asr or adapter_asr.  It can also be used to compare two different versions of a USX or two versions of a script or to compare a USX file to a script.
-
-**When to use each:**
-- Use **Audio Proofing** to validate a major language audio
-- Use **Text Comparison** to validate any audio, or compare two text files
-
-**Gordon Filter Details:**
-- **Purpose**: Reduces false positive differences by filtering out common patterns
-- **How it works**: 
-  1. Identifies character-level differences between texts
-  2. Counts how many times each identical difference pattern occurs
-  3. If a difference pattern occurs more than the threshold, it's considered a "false positive" and removed from the report
-  4. Uses a database of known words to avoid filtering legitimate differences
-- **Example**: If "the" vs "The" appears 50 times, and threshold is 4, this difference is ignored as a systematic formatting issue
-- **Only for text comparison**: Gordon filter is only available in the `compare` section, not in the proofing report
-
-**Unicode Normalization Forms Explained:**
-
-The four Unicode normalization forms handle character encoding differently:
-
-**NFC vs NFD (Canonical):**
-- **NFC**: Combines characters into composed forms (é stays as é) - most compact
-- **NFD**: Separates characters into decomposed forms (é becomes e + ́) - separates base from marks
-
-**NFKC vs NFKD (Compatibility):**
-- **NFKC**: Converts compatibility characters (² → 2) then composes - changes appearance
-- **NFKD**: Converts compatibility characters (² → 2) then decomposes - most decomposed
-
-**Key Differences:**
-- **NFC vs NFKC**: Both compose, but NFKC converts compatibility characters (² → 2) while NFC doesn't
-- **NFD vs NFKD**: Both decompose, but NFKD converts compatibility characters while NFD doesn't
-- **NFC vs NFD**: NFC composes (compact), NFD decomposes (separated)
-- **NFKC vs NFKD**: NFKC composes after conversion, NFKD decomposes after conversion
-
-**When to use each:**
-- **NFC**: General text storage (most common)
-- **NFD**: Text processing that needs to analyze individual components
-- **NFKC**: Identifier matching where different representations should be equivalent
-- **NFKD**: Text analysis that needs fundamental character components
-
-### Training Configuration
-
-Configure MMS adapter training:
+Every run saves its SQLite database, which holds the results of every step. A new run can start
+from it and do only the steps that are still needed, such as running speech to text again with
+different filters, without reading the text and aligning the audio again:
 
 ```yaml
-training:
-  mms_adapter:                # Do training using the MMS language adapter method
-    batch_mb: 4               # Maximum size of batch in MB
-    num_epochs: 16            # Number of epochs to run
-    learning_rate: 1e-3       # Learning rate for training
-    warmup_pct: 12.0          # Warmup percentage
-    grad_norm_max: 0.4        # Maximum gradient norm
-  no_training: yes             # Explicitly disable training
-```
-
-**Training Enablement:** Training is enabled if **any** `mms_adapter` parameter is specified.  Training is disabled if `no_training: yes` is specified or if no training parameters are provided.
-
-**Default:** `no_training: yes` (training disabled)
-
-### Database Configuration
-
-**Advanced users only** - Configure database access and storage:
-
-```yaml
+is_new: false
 database:
-  aws_s3: s3://Output/user/dataset/arti/00001/database/database_name.db  # Import existing database (no wildcards allowed)
-  file: /local/path/to/database.db           # Use local database file
-```
-
-**Note:** When using `database.aws_s3`, `is_new` must be set to `no`.
-
-**Advanced Usage:** These options are **not mutually exclusive**. If both are specified, the S3 database is downloaded to the local file system. Most users can omit this section entirely - the system will automatically create and manage the database locally.
-
-### Run Record
-
-A template gives only `run.platform`: where the run page submits the request (`runpod`,
-`runpod_pod` or `modal`).  The page has no platform choice; to run somewhere else, download the
-request, change `run.platform`, and drop the file on the page.  The platform must be one the
-customer is offered.
-
-```yaml
-run:
-  platform: runpod
-```
-
-Everything else is written by the run page, not by you.  When a request is submitted, the run
-Worker writes the `run` section again, keeping only `platform` and adding where and how it ran.
-Only the fields that apply to that platform are written.  arti logs it at the start of the run
-(with the build, `arti=vX.Y.Z`, and the job or pod id) and keeps it with the request, for example
-in a trained model's `arti_request.yaml`.  Nothing in it changes what the run does.
-
-```yaml
-run:
-  platform: "runpod_pod"                  # runpod, runpod_pod or modal
-  customer: "dev"
-  submitted_by: "someone@example.org"
-  submitted_at: "2026-12-12T20:15:00Z"
-  image: "garyngriswold/arti2:v0.1.166"
-  config_commit: "3f2a91c"                # the arti_config commit the Worker used
-  timeout_minutes: 1000
-  endpoint: "gb0sb7j7fauouy"              # runpod and runpod_pod
-  environment: "main"                     # modal
-  gpu: "NVIDIA RTX PRO 6000 Blackwell Server Edition"   # runpod: the endpoint's GPU pool
-```
-
-### Update DBP
-
-Update the DBP database with processed data:
-
-```yaml
-update_dbp:
-  timestamps: ENGNIVN1DA       # Fileset ID to update timestamps for
-  hls: ENGNIVN1SA              # Fileset ID for HLS stream generation
-```
-
-**Fields:**
-- **`timestamps`**: Fileset ID to update timestamp data in DBP
-- **`hls`**: Fileset ID for generating HTTP Live Streaming (HLS) streams
-
-**HLS Stream Generation:**
-- **Purpose**: Generate HLS streams for the specified fileset
-- **Use case**: When you need to create streaming audio content from existing fileset data
-- **Value**: Fileset ID (e.g., `ENGNIVN1SA`, `ENGWEBN2SA`)
-
-**Example:**
-```yaml
-update_dbp:
-  timestamps: ENGNIVN1DA       # Update timestamps for ENGNIVN1DA
-  hls: ENGNIVN1SA              # Generate HLS streams for ENGNIVN1SA
-```
-
-## Validation Rules
-
-The system enforces several validation rules:
-
-### Database Rules
-- When `database.aws_s3` is set, `is_new` must be `false`
-
-### Timestamp Rules
-- Timestamps require both audio and text data
-- MMS forced alignment methods require text data
-- `mms_align` automatically enables word-level processing
-
-### Speech-to-Text Rules
-- Speech-to-text requires audio data
-- Audio proofing requires MMS ASR and MMS align for new datasets
-- Audio proofing requires `base_dataset` for existing datasets
-
-### Mutual Exclusivity
-- Only one option can be selected from each category (audio_data, text_data, timestamps, etc.)
-
-## Default Values
-
-When options are not specified, the following defaults apply:
-
-- `testament.nt: yes`
-- `audio_data.no_audio: yes`
-- `text_data.no_text: yes`
-- `timestamps.no_timestamps: yes`
-- `training.no_training: yes`
-- `speech_to_text.no_speech_to_text: yes`
-- `detail.lines: yes`
-
-## Additional Notes
-
-- **Tab characters are NOT allowed** in YAML files
-- Dataset names are automatically sanitized (spaces replaced with underscores)
-- The system automatically determines language ISO codes from bible_id if not explicitly provided
-- POST file uploads support multipart form data for both YAML configuration and content files
-- All processing steps are logged and can be monitored through the system's logging interface
-
-## Multipart Uploads
-
-The Artifical Polyglot is currently deployed as a server that processes jobs one at a time that have been submitted to a queue in AWS S3.  The server also has the ability to run as an HTTP server.  In that case, it supports multipart file uploads for scenarios where you need to upload content files (audio or text) along with your YAML configuration. This is useful when files are not available via Bible Brain, folders on server, or S3.
-
-### How It Works
-
-When you specify `post:` in your `audio_data` or `text_data` configuration, the client automatically switches to multipart upload mode:
-
-1. **Client Behavior**: The client reads the POST pattern and uploads files to the `/upload` endpoint
-2. **Server Processing**: The server receives both the YAML configuration and uploaded files
-3. **File Processing**: Uploaded files are processed according to the YAML configuration
-
-### API Endpoints
-
-- **`/request`** - For YAML-only requests (no file uploads)
-- **`/upload`** - For multipart uploads with files
-
-### Multipart Form Structure
-
-The multipart form must contain these fields:
-
-| Field Name | Content Type | Description |
-|------------|--------------|-------------|
-| `yaml` | `application/x-yaml` | Your YAML configuration file |
-| `audio` | `audio/mpeg` or `audio/wav` | Audio file(s) (when `audio_data.post` is specified) |
-| `text` | `text/plain` or `application/xml` | Text file(s) (when `text_data.post` is specified) |
-
-### Example Usage
-
-#### Using curl:
-
-```bash
-# Upload audio file with YAML configuration
-curl -X POST http://localhost:8080/upload \
-  -F "audio=@/path/to/audio.mp3;type=audio/mpeg" \
-  -F "yaml=@/path/to/config.yaml;type=application/x-yaml" \
-  -H "Accept: application/json"
-
-# Upload text file with YAML configuration  
-curl -X POST http://localhost:8080/upload \
-  -F "text=@/path/to/text.usx;type=application/xml" \
-  -F "yaml=@/path/to/config.yaml;type=application/x-yaml" \
-  -H "Accept: application/json"
-```
-
-#### YAML Configuration:
-
-```yaml
-is_new: yes
-dataset_name: Upload_Test
-username: YourName
-bible_id: ENGWEB
-
-# Use POST pattern for audio upload
+    aws_s3: s3://Output/GaryNTest/N2SKNBSP/arti/00003/database/N2SKNBSP.db
 audio_data:
-  post: {mediaId}_{A/Bseq}_{book}_{chapter}_{verse}-{chapter_end}_{verse_end}
-
-# Use POST pattern for text upload  
-text_data:
-  post: {mediaId}_{A/Bseq}_{book}_{chapter}_{verse}-{chapter_end}_{verse_end}
-
+    aws_s3: s3://Input/N2SKNBSP/audio/*.mp3
+speech_to_text:
+    qa_align: true
+stt_filters:
+    hallucinations: true
 output:
-  json: yes
+    compare_report: true
 ```
 
-### POST Pattern Format
+With `is_new: false`, `database` is required. The request leaves out the steps whose results
+the database already holds, here the text, timestamps and training. The audio is given again,
+because speech to text reads the audio files themselves.
 
-The POST pattern uses placeholders to help the client identify which files to upload:
+A trained model is reused in the same way without any setting: a run uses the dataset's
+existing model unless it trains a new one, or `redo_training` is set.
 
-- `{mediaId}` - Media identifier (e.g., `ENGWEBN2DA`)
-- `{A/Bseq}` - Testament sequence (`A` for OT, `B` for NT) + book sequence
-- `{book}` - USFM book code (e.g., `MAT`, `GEN`)
-- `{chapter}` - Chapter number
-- `{verse}` - Starting verse
-- `{chapter_end}` - Ending chapter (optional)
-- `{verse_end}` - Ending verse (optional)
+## Older options
 
-**Example patterns:**
-- `{mediaId}_{A/Bseq}_{book}_{chapter}_{verse}` - Single verse
-- `{mediaId}_{A/Bseq}_{book}_{chapter}_{verse}-{chapter_end}_{verse_end}` - Verse range
+These options are still accepted, but are kept only for comparing methods or for testing. They
+are not used in current templates.
 
-### File Naming Requirements
-
-Uploaded files must follow the naming conventions expected by the system's filename parser:
-
-**Audio files:**
-- `{mediaId}_{A/Bseq}_{book}_{chapter}_{verse}.mp3`
-- `{mediaId}_{A/Bseq}_{book}_{chapter}_{verse}-{chapter_end}_{verse_end}.wav`
-
-**Text files:**
-- `{book}.usx` (e.g., `MAT.usx`, `GEN.usx`)
-- `{mediaId}_{A/Bseq}_{book}_{chapter}_{verse}.txt`
-
-### Limitations
-
-- **File size limit**: 10MB maximum per upload
-- **Single file per upload**: Currently supports one content file per request
-- **Temporary storage**: Uploaded files are stored temporarily and cleaned up after processing
-
-### Error Handling
-
-Common upload errors:
-
-- **400 Bad Request**: Invalid YAML configuration or unsupported file format
-- **413 Payload Too Large**: File exceeds 10MB limit
-- **415 Unsupported Media Type**: Incorrect content type specified
-- **500 Internal Server Error**: Server-side processing error
-
-### Client Implementation
-
-The system includes a Go client (`controller/FCBHDataset/client.go`) that automatically handles multipart uploads when POST patterns are detected. For custom implementations, ensure your client:
-
-1. Detects POST patterns in YAML configuration
-2. Constructs multipart form with correct field names
-3. Sets appropriate content types
-4. Handles server responses and error cases
+| Option | What it is |
+|---|---|
+| `timestamps: mms_fa_verse` | The original MMS forced alignment scripts (Fairseq). |
+| `training: mms_adapter` | Training an MMS adapter, replaced by `training2`. |
+| `speech_to_text: mms_asr`, `adapter_asr` | Speech to text with the base MMS model, or with an MMS adapter. |
+| `stt_decoder` | Decoders for `mms_asr` and `adapter_asr`. `qa_align` always uses greedy decoding. |
+| `compare` | The original comparison of two datasets' text, with its normalization settings. Not used with `qa_align`. |
+| `output: csv`, `json`, `sqlite` | Older data files. The database is always saved. |
+| `sheet_columns` | Column numbers for a spreadsheet script with a nonstandard layout. Experimental. |
+| `text_data: post`, `audio_data: post` | Files sent to the original Arti server in the request. |
+| `database: file` | A database file on the machine running Arti, for local testing. |
+| `priority` | Not used. |
