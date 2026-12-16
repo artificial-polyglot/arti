@@ -66,6 +66,27 @@ the page asks before replacing it.
 A run that trains a model takes about two to three hours; one that uses an existing model takes
 much less. You can close the page once the run has started. You are notified when it finishes.
 
+### Checking before the upload
+
+Before anything is uploaded, the page runs in your browser the same checks that Arti would run
+when the job starts, so a run doesn't fail hours later over a problem in the files:
+
+* **The request.** Every field is checked, and so is whether the chosen steps fit together, for
+example that speech to text has audio to read.
+* **The file names.** The book and chapter of every audio file, and the book of every text file,
+must be identified from its name. A name that can't be identified is listed.
+* **The text files.** Every USX, USFM or SFM file is read in full and divided into verses and
+words, exactly as the run would read it. Any file that can't be read is listed, with the reason,
+such as the line of a broken USX tag. (Spreadsheets of script lines are checked only by name.)
+
+The problems are listed at the top of the page. *Check* runs the checks on their own, and
+*Upload and run* runs them again first: nothing is uploaded while there are problems. A large
+recording does not slow this down, because only the audio files' names are checked, not their
+contents.
+
+When a request file is run on data already in Input, only the request is checked, because the
+files were checked when they were uploaded.
+
 ### Running a request file
 
 *Download request* saves the request the page has built. That file can be edited, then dropped
@@ -75,9 +96,9 @@ text again with different filters (see [README_YAML.md](README_YAML.md#reusing-a
 
 ## Notifications
 
-When a run succeeds, *Notify OK* receives an email with the reports attached, or a push
-notification. When it fails, *Notify error* receives the error and the run's log. If a run takes
-much longer than expected, the email addresses in *Notify error* are told that it is still
+When a run succeeds, everyone in *NotifyOK* receives an email with the reports attached, or a push
+notification. When it fails, everyone in *NotifyErr* receives the error and the run's log. If a run takes
+much longer than expected, the email addresses in *NotifyErr* are told that it is still
 running.
 
 ## Seeing the results
