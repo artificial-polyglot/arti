@@ -154,6 +154,9 @@ added set of weights, the adapter, is trained.
 * `wav2vec2ctc` - a model trained from nothing, to see how much pretraining helps a model
 that only needs to learn one language.
 
+About a dozen base models were tested and compared, and only a few gave excellent results.
+`facebook/mms-1b` is the one Arti uses by default.
+
 The request's `sample_type` chooses what each training sample is: a verse, a phrase (the
 words between punctuation marks), or a word. Samples are cut from the audio at their forced
 alignment timestamps.
@@ -292,11 +295,14 @@ works through in a browser, deciding each difference by listening to the audio.
 
 ### The compare report
 
-Each row is one verse: its reference, a Play button, and the text comparison. Characters shown
-in red are in the text only, and characters in green are in the transcript only. A row is listed
-when one of its differences is longer than 2 characters. This keeps single-letter spelling
-variations out of the report. Rows are sorted by the length of their largest difference, so the
-most likely reading errors come first. The table can also be sorted by reference, and searched.
+Each row is one verse: its line number, the length of its largest difference, a Play button,
+its reference, and the text comparison. Characters shown in red are in the text only, and
+characters in green are in the transcript only. A row is listed when one of its differences is
+longer than 2 characters. This keeps single-letter spelling variations out of the report. Rows
+are first sorted by the length of their largest difference, so the most likely reading errors
+come first. Sorting on the line number, the first column, puts the rows back in Bible order, so
+the report can be read straight through, book by book and chapter by chapter. The table can also
+be searched.
 At the end, the report gives the total characters added and missing, and the number of verses
 listed.
 
@@ -304,7 +310,8 @@ The report's controls:
 
 * **Play** plays just that verse from the chapter's audio.
 * **Speed** plays the audio at normal speed, 0.75 or 0.5 speed, to make a difference easier to hear.
-* **Highlight** chooses karaoke by character or by word (see below).
+* **Highlight** chooses karaoke by Character (the default) or by Word, or turns it Off (see
+below). With it off, clicking a character still plays from that point.
 * **Hide Headings** hides section headings, which are often not read. It is on by default.
 * **Show Uroman** shows the text and transcript transliterated into Latin letters with uroman,
 for a reviewer who cannot read the language's own script.
@@ -333,7 +340,11 @@ Clicking text that is missing plays from just after it.
 report.
 * When filters are on, the filter report shows what each filter changed (see Filters).
 
-The audio links in the report are signed, and stay valid for 7 days.
+Earlier versions of Arti required the audio files to be on the reviewer's own computer. Arti now
+plays the audio directly from the input bucket on R2 or S3, through signed links in the report.
+For security, a signed link expires: a report downloaded to the reviewer's computer plays its
+audio for 7 days. Downloading the report again from the view page gives it fresh links. 7 days
+is the longest a signed link can last; it can be shortened if needed.
 
 ### How text is matched
 

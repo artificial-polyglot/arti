@@ -38,7 +38,6 @@ output:
 //}
 
 const username = "GaryNTest"
-const inputBucket = "arti-input"
 const outputBucket = "arti-output"
 
 type testRun struct {
@@ -75,13 +74,13 @@ func TestCompareRpt(t *testing.T) {
 		yaml = append(yaml, "database:")
 		runNum, status1 := s3.FindLastRun(outputBucket, r.name, username)
 		if status1 != nil {
-			t.Fatal(status)
+			t.Fatal(status1)
 		}
 		runStr := fmt.Sprintf("%05d", runNum)
-		db := "    aws_s3: s3://" + outputBucket + "/" + username + "/" + r.name + "/arti/" + runStr + "/database/" + r.name + ".db"
+		db := "    aws_s3: s3://Output/" + username + "/" + r.name + "/arti/" + runStr + "/database/" + r.name + ".db"
 		yaml = append(yaml, db)
 		yaml = append(yaml, "audio_data:")
-		yaml = append(yaml, "    aws_s3: s3://"+inputBucket+"/"+r.audio+"/*.mp3")
+		yaml = append(yaml, "    aws_s3: s3://Input/"+r.audio+"/*.mp3")
 		yaml = append(yaml, "stt_filters:")
 		yaml = append(yaml, "    space_hyphen: "+strconv.FormatBool(filters.SpaceHyphen))
 		yaml = append(yaml, "    fa_boundary: "+strconv.FormatBool(filters.FABoundary))

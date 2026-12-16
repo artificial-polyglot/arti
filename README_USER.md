@@ -107,7 +107,8 @@ A proofing run produces these reports:
 from the text, the largest differences first. Red characters are in the text only, and green
 characters in the transcript only.
   * *Play* plays the verse. While it plays, the text is highlighted as it is heard, by character
-  or by word (*Highlight*). Clicking any character plays from that point.
+  or by word. *Highlight* chooses Character, Word or Off. Clicking any character plays from that
+  point, even with the highlight off.
   * *Speed* slows the audio to 0.75 or 0.5, to make a difference easier to hear.
   * *Hide Headings* hides the book and chapter headings, which are often not read.
   * *Show Uroman* shows the text in Latin letters, for a reviewer who cannot read the script.

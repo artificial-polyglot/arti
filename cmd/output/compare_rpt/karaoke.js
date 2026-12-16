@@ -1,12 +1,14 @@
 // Karaoke for the compare report.  Each heard char of a row's text comparison is a span with
 // data-t, the time it is heard (equal and inserted chars).  Deleted chars (del) have no time and are
-// marked skipped once the playhead reaches the next timed char.  Characters mode lights one char at
-// a time; Words mode lights the run of chars between the transcript's spaces, and falls back to
-// characters on a row whose transcript has no spaces.  Uses the shared player's verse hooks.
+// marked skipped once the playhead reaches the next timed char.  Character mode lights one char at
+// a time; Word mode lights the run of chars between the transcript's spaces, and falls back to
+// characters on a row whose transcript has no spaces.  Off lights nothing, but a click still plays
+// from the clicked char.  Uses the shared player's verse hooks.
 (function () {
 	var mode = 'char';
 	var active = null; // {cell, units: [{t, els}], dels: [{t, el}], index, endTS}
 	var frame = null;
+	var playing = null; // {cell, endTS} of the row being played, even when mode is off
 
 	function buildRow(cell, endTS) {
 		var nodes = cell.querySelectorAll('[data-t], del');
@@ -94,12 +96,14 @@
 
 	function start(cell, endTS) {
 		stop();
+		playing = { cell: cell, endTS: endTS };
+		if (mode === 'off') return;
 		active = buildRow(cell, endTS);
 		if (active) frame = requestAnimationFrame(tick);
 	}
 
-	// Click to play: a click on a heard char plays its row from that char (Characters) or from the
-	// start of its word (Words); a click on a deleted run plays from the next heard char.  One
+	// Click to play: a click on a heard char plays its row from that char (Character or Off) or from
+	// the start of its word (Word); a click on a deleted run plays from the next heard char.  One
 	// listener on the table handles every char, through event bubbling.
 	var LEAD_IN = 0.15; // seconds before the char's time, so its sound is not clipped
 
@@ -116,7 +120,7 @@
 		for (var u = 0; u < row.units.length; u++) {
 			if (row.units[u].els.indexOf(span) >= 0) return row.units[u].t;
 		}
-		// a space in Words mode belongs to no word: play from the next word
+		// a space in Word mode belongs to no word: play from the next word
 		var t = parseFloat(span.getAttribute('data-t'));
 		for (var n = 0; n < row.units.length; n++) {
 			if (row.units[n].t >= t) return row.units[n].t;
@@ -147,16 +151,16 @@
 	window.avOnVerseStart = function (button, beginTS, endTS) {
 		var row = button.closest('tr');
 		var cell = row ? row.querySelector('.txt') : null;
-		if (cell) start(cell, endTS); else stop();
+		if (cell) start(cell, endTS); else { stop(); playing = null; }
 	};
-	window.avOnVerseStop = stop;
+	window.avOnVerseStop = function () { stop(); playing = null; };
 
 	var select = document.getElementById('karaokeMode');
 	if (select) {
 		select.value = mode;
 		select.addEventListener('change', function () {
 			mode = this.value;
-			if (active) start(active.cell, active.endTS);
+			if (playing) start(playing.cell, playing.endTS);
 		});
 	}
 })();

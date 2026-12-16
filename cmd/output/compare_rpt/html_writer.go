@@ -89,8 +89,9 @@ func (h *HTMLWriter) WriteHeading(languageISO string) {
         	<option value="0.5">Slowest (0.5×)</option>
     		</select><label for="playSpeed">Speed</label></span>
 		<span><select id="karaokeMode">
-			<option value="char">Characters</option>
-			<option value="word">Words</option>
+			<option value="char">Character</option>
+			<option value="word">Word</option>
+			<option value="off">Off</option>
 			</select><label for="karaokeMode">Highlight</label></span>
 	</div>
 `
