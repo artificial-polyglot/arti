@@ -1,6 +1,7 @@
 # Artificial Polyglot (Arti)
 
-[![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/artificial-polyglot/arti)
+[![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/artificial-polyglot/arti) 
+[![Go Reference](https://pkg.go.dev/badge/github.com/artificial-polyglot/arti.svg)](https://pkg.go.dev/github.com/artificial-polyglot/arti)
 
 AI proofing of audio Bibles against their text, for languages that no speech model has learned.
 
