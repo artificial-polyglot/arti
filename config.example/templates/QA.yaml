@@ -1,0 +1,34 @@
+# A starting request template: train a model for the dataset, transcribe it with qa_align, run
+# the filters, and write the compare report and timestamp files.  Copy it to templates/QA.yaml
+# in each customer's Models bucket.  The run page adds the dataset, user, language, notification
+# and upload fields.  See README_YAML.md.  run.platform must be one the customer is offered.
+is_new: true
+timestamps:
+    mms_align: true
+training2:
+    redo_training: false
+    model_base: facebook/mms-1b
+    sample_type: phrase
+    fa_prune_pct: 5.5
+    batch_mb: 4
+    num_epochs: 32
+    learning_rate: 7E-05
+    warmup_pct: 5
+    grad_norm_max: 0.4
+    min_audio_sec: 0.5
+    use_bf16: true
+    logging_steps: 10
+speech_to_text:
+    qa_align: true
+    qa_align_phrases: true
+stt_filters:
+    space_hyphen: true
+    fa_boundary: true
+    char_pairs: true
+    hallucinations: true
+    missing_words: true
+output:
+    compare_report: true
+    timestamp_data: true
+run:
+    platform: runpod_pod
