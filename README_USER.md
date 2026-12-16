@@ -1,12 +1,15 @@
-# Using Arti
+# Using Arti2
 
-This guide is for people who use Arti. Everything is done from two web
+This guide is for people who use Arti2. Everything is done from two web
 pages:
 
-* **The run page** (`run.` followed by your organization's address) - upload a recording and its
-text, and start a run.
-* **The view page** (`view.` followed by the same address) - see the results of every run, and
-open the reports.
+* **The run page**, `https://run.{customer}.{domain}` - upload a recording and its text, and
+start a run.
+* **The view page**, `https://view.{customer}.{domain}` - see the results of every run, and open
+the reports.
+
+`{customer}` is your organization's short name in Arti2, and `{domain}` is Arti2's domain. The
+person who administers your organization's Arti2 account will give you both addresses.
 
 How Arti works is described in [README.md](README.md), and the request files that control a run
 in [README_YAML.md](README_YAML.md). Neither is needed to use the pages.
