@@ -12,7 +12,7 @@ import (
 )
 
 func TestBuildLanguageTree(t *testing.T) {
-	BuildLanguageTree()
+	buildLanguageTree()
 }
 
 var result []*search.Language

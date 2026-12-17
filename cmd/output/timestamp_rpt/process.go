@@ -13,6 +13,6 @@ func Process(database db.DBAdapter, req request.Request) ([]db.Output, *log.Stat
 	if status != nil {
 		return output, status
 	}
-	output = TimestampWriters(database.Ctx, verses)
+	output = timestampWriters(database.Ctx, verses)
 	return output, nil
 }

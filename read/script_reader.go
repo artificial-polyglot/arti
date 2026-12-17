@@ -19,21 +19,21 @@ import (
 // The current code is at read/script_reader/script_reader.go
 // Retired Jun 8, 2026 GNG
 
-type ScriptReader struct {
+type scriptReader struct {
 	ctx       context.Context
 	db        db.DBAdapter
 	testament request.Testament
 }
 
-func NewScriptReader(db db.DBAdapter, testament request.Testament) ScriptReader {
-	var d ScriptReader
+func newScriptReader(db db.DBAdapter, testament request.Testament) scriptReader {
+	var d scriptReader
 	d.ctx = db.Ctx
 	d.db = db
 	d.testament = testament
 	return d
 }
 
-func (r ScriptReader) ProcessFiles(files []generic.InputFile) *log.Status {
+func (r scriptReader) ProcessFiles(files []generic.InputFile) *log.Status {
 	var status *log.Status
 	for _, file := range files {
 		status = r.Read(file.FilePath())
@@ -41,7 +41,7 @@ func (r ScriptReader) ProcessFiles(files []generic.InputFile) *log.Status {
 	return status
 }
 
-func (r ScriptReader) Read(filePath string) *log.Status {
+func (r scriptReader) Read(filePath string) *log.Status {
 	var status *log.Status
 	file, err := excelize.OpenFile(filePath)
 	if err != nil {
@@ -55,7 +55,7 @@ func (r ScriptReader) Read(filePath string) *log.Status {
 		return log.Error(r.ctx, 500, err, "Error reading rows from Excel file:", filePath)
 	}
 	var uniqueRefs = make(map[string]bool)
-	var col ColIndex
+	var col colIndex
 	var records []db.Script
 	for i, row := range rows {
 		if i == 0 {
@@ -108,7 +108,7 @@ func (r ScriptReader) Read(filePath string) *log.Status {
 	return status
 }
 
-type ColIndex struct {
+type colIndex struct {
 	BookCol      int
 	ChapterCol   int
 	VerseCol     int
@@ -118,8 +118,8 @@ type ColIndex struct {
 	TextCol      int
 }
 
-func (r ScriptReader) FindColIndexes(heading []string) (ColIndex, *log.Status) {
-	var c ColIndex
+func (r scriptReader) FindColIndexes(heading []string) (colIndex, *log.Status) {
+	var c colIndex
 	c.BookCol = -1
 	c.ChapterCol = -1
 	c.VerseCol = -1
@@ -168,7 +168,7 @@ func (r ScriptReader) FindColIndexes(heading []string) (ColIndex, *log.Status) {
 	return c, status
 }
 
-func (r ScriptReader) uniqueVerse(uniqueRefs map[string]bool, rec db.Script) (string, *log.Status) {
+func (r scriptReader) uniqueVerse(uniqueRefs map[string]bool, rec db.Script) (string, *log.Status) {
 	var verse string
 	chars := []string{"", "a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n", "o", "p", "q", "r", "s", "t", "u", "v", "w", "x", "y", "z"}
 	for i := 0; i < len(chars); i++ {

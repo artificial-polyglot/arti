@@ -15,7 +15,7 @@ import (
 	"github.com/artificial-polyglot/arti/utility/safe"
 )
 
-type Stack []string
+type stack []string
 
 var hasStyle = map[string]bool{
 	`book`: true, `para`: true, `char`: true, `cell`: true, `ms`: true, `note`: true, `sidebar`: true, `figure`: true}
@@ -55,7 +55,7 @@ func (p *USXParser) DecodeReader(ctx context.Context, xmlFile io.Reader, filenam
 	var titles TitleDesc
 	var status *log.Status
 	var err error
-	var stack Stack
+	var stack stack
 	var rec generic.Script
 	var tagName string
 	var chapterNum = 1
@@ -212,11 +212,11 @@ func (p *USXParser) findIntAttr(se xml.StartElement, name string) int {
 	}
 }
 
-func (s Stack) Push(v string) Stack {
+func (s stack) Push(v string) stack {
 	return append(s, v)
 }
 
-func (s Stack) Pop() (Stack, string, error) {
+func (s stack) Pop() (stack, string, error) {
 	l := len(s)
 	if l < 1 {
 		return s, "", errors.New("you tried to pop an empty stack")

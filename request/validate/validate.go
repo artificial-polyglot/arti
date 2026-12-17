@@ -9,7 +9,7 @@ import (
 	"github.com/artificial-polyglot/arti/request"
 )
 
-func (r *RequestValidator) Validate(req *request.Request) {
+func (r *requestValidator) Validate(req *request.Request) {
 	r.checkRequired(req)
 	r.checkOutput(&req.Output)
 	r.checkTestament(&req.Testament)
@@ -34,7 +34,7 @@ func (r *RequestValidator) Validate(req *request.Request) {
 // checkRun checks only run.platform, which a template gives to say where the run page submits the
 // request.  The rest of the run section is information the run Worker writes, and nothing in it
 // changes the run.
-func (r *RequestValidator) checkRun(run *request.Run) {
+func (r *requestValidator) checkRun(run *request.Run) {
 	if run.Platform != `` && !slices.Contains(request.RunPlatforms, run.Platform) {
 		r.add(`run.platform must be one of ` + strings.Join(request.RunPlatforms, `, `) + `, not ` + run.Platform)
 	}
@@ -43,7 +43,7 @@ func (r *RequestValidator) checkRun(run *request.Run) {
 // checkUseModel refuses a use_model that names another dataset in a request that trains: training
 // writes and then uses the dataset's own model.  It runs after checkTraining2, which sets
 // training2.no_training when num_epochs is 0.
-func (r *RequestValidator) checkUseModel(req *request.Request) {
+func (r *requestValidator) checkUseModel(req *request.Request) {
 	if req.UseModel == `` || req.UseModel == req.DatasetName {
 		return
 	}
@@ -53,7 +53,7 @@ func (r *RequestValidator) checkUseModel(req *request.Request) {
 	}
 }
 
-func (r *RequestValidator) checkRequired(req *request.Request) {
+func (r *requestValidator) checkRequired(req *request.Request) {
 	if req.DatasetName == `` {
 		r.add(`Required field dataset_name is empty`)
 	}
@@ -70,11 +70,11 @@ func (r *RequestValidator) checkRequired(req *request.Request) {
 	}
 }
 
-func (r *RequestValidator) checkOutput(req *request.Output) {
+func (r *requestValidator) checkOutput(req *request.Output) {
 	// all reports can be true or false, there is nothing to check
 }
 
-func (r *RequestValidator) checkTestament(req *request.Testament) {
+func (r *requestValidator) checkTestament(req *request.Testament) {
 	if !req.OT && !req.NT && len(req.NTBooks) == 0 && len(req.OTBooks) == 0 {
 		req.OT = true
 		req.NT = true
@@ -91,14 +91,14 @@ func (r *RequestValidator) checkTestament(req *request.Testament) {
 	}
 }
 
-func (r *RequestValidator) checkDetail(req *request.Detail) {
+func (r *requestValidator) checkDetail(req *request.Detail) {
 	if !req.Lines && !req.Verses {
 		req.Verses = true
 	}
 	req.Words = true
 }
 
-func (r *RequestValidator) checkDatabase(req *request.Request) {
+func (r *requestValidator) checkDatabase(req *request.Request) {
 	if req.IsNew {
 		if req.Database.File != `` || req.Database.AWSS3 != `` {
 			r.add("When request IsNew, database must be blank.")
@@ -117,7 +117,7 @@ func (r *RequestValidator) checkDatabase(req *request.Request) {
 
 // checkAudioData Is checking that no more than one item is selected.
 // if none are selected, it will set the default: NoAudio
-func (r *RequestValidator) checkAudioData(req *request.AudioData) {
+func (r *requestValidator) checkAudioData(req *request.AudioData) {
 	var count int
 	if req.BibleBrain.MP3_64 {
 		count += 1
@@ -145,7 +145,7 @@ func (r *RequestValidator) checkAudioData(req *request.AudioData) {
 	// TBD validate sources esp awss3
 }
 
-func (r *RequestValidator) checkTextData(req *request.TextData) {
+func (r *requestValidator) checkTextData(req *request.TextData) {
 	var count int
 	if req.BibleBrain.TextUSXEdit {
 		count += 1
@@ -172,7 +172,7 @@ func (r *RequestValidator) checkTextData(req *request.TextData) {
 	}
 }
 
-func (r *RequestValidator) checkTimestamps(req *request.Timestamps) {
+func (r *requestValidator) checkTimestamps(req *request.Timestamps) {
 	var count int
 	if req.BibleBrain {
 		count += 1
@@ -193,7 +193,7 @@ func (r *RequestValidator) checkTimestamps(req *request.Timestamps) {
 	}
 }
 
-func (r *RequestValidator) checkTraining2(req *request.Training2) {
+func (r *requestValidator) checkTraining2(req *request.Training2) {
 	if req.NumEpochs == 0 {
 		req.NoTraining = true
 	} else {
@@ -233,7 +233,7 @@ func (r *RequestValidator) checkTraining2(req *request.Training2) {
 	}
 }
 
-func (r *RequestValidator) checkTraining(req *request.Training) {
+func (r *requestValidator) checkTraining(req *request.Training) {
 	if req.MMSAdapter.NumEpochs == 0 {
 		req.NoTraining = true
 	} else {
@@ -252,7 +252,7 @@ func (r *RequestValidator) checkTraining(req *request.Training) {
 	}
 }
 
-func (r *RequestValidator) checkSpeechToText(req *request.SpeechToText) {
+func (r *requestValidator) checkSpeechToText(req *request.SpeechToText) {
 	var count int
 	if req.MMS {
 		count += 1
@@ -273,7 +273,7 @@ func (r *RequestValidator) checkSpeechToText(req *request.SpeechToText) {
 	}
 }
 
-func (r *RequestValidator) checkSTTDecoder(req *request.STTDecoder) {
+func (r *requestValidator) checkSTTDecoder(req *request.STTDecoder) {
 	var count int
 	if req.Greedy {
 		count += 1
@@ -294,11 +294,11 @@ func (r *RequestValidator) checkSTTDecoder(req *request.STTDecoder) {
 	}
 }
 
-func (r *RequestValidator) checkSTTFilters(req *request.STTFilters) {
+func (r *requestValidator) checkSTTFilters(req *request.STTFilters) {
 	// Each filter is just on and off, there is nothing to validate
 }
 
-func (r *RequestValidator) checkCompareChoice(req *request.CompareChoice, fieldName string) {
+func (r *requestValidator) checkCompareChoice(req *request.CompareChoice, fieldName string) {
 	var count int
 	if req.Remove {
 		count += 1
@@ -311,7 +311,7 @@ func (r *RequestValidator) checkCompareChoice(req *request.CompareChoice, fieldN
 	}
 }
 
-func (r *RequestValidator) checkDiacriticalMarks(req *request.DiacriticalChoice) {
+func (r *requestValidator) checkDiacriticalMarks(req *request.DiacriticalChoice) {
 	var count int
 	if req.Remove {
 		count += 1

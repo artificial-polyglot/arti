@@ -24,7 +24,7 @@ func TestGetAudioSize(t *testing.T) {
 	ctx := context.Background()
 	directory := filepath.Join(os.Getenv("FCBH_DATASET_FILES"), "ENGWEB", "ENGWEBN2DA-mp3-64")
 	filename := "B04___09_John________ENGWEBN2DA.mp3"
-	result, status := GetAudioSize(ctx, directory, filename)
+	result, status := getAudioSize(ctx, directory, filename)
 	if status != nil {
 		t.Fatal(status)
 	}
@@ -37,7 +37,7 @@ func TestGetAudioBitrate(t *testing.T) {
 	ctx := context.Background()
 	directory := filepath.Join(os.Getenv("FCBH_DATASET_FILES"), "ENGWEB", "ENGWEBN2DA-mp3-64")
 	filename := "B04___09_John________ENGWEBN2DA.mp3"
-	result, status := GetAudioBitrate(ctx, directory, filename)
+	result, status := getAudioBitrate(ctx, directory, filename)
 	if status != nil {
 		t.Fatal(status)
 	}

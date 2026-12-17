@@ -22,7 +22,7 @@ func TestExecComponent(t *testing.T) {
 		t.Fatal(status1)
 	}
 	// This test calls shell command echo and passes it the databasePath
-	newDB, status2 := ExecComponentInterim(ctx, "echo", conn, conn.DatabasePath)
+	newDB, status2 := execComponentInterim(ctx, "echo", conn, conn.DatabasePath)
 	if status2 != nil {
 		t.Fatal(status2)
 	}

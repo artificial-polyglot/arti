@@ -13,10 +13,10 @@ import (
 	"gonum.org/v1/gonum/stat"
 )
 
-type ErrorType int
+type errorType int
 
 const (
-	noError ErrorType = iota
+	noError errorType = iota
 	scoreCritical
 	scoreQuestion
 	betweenCharsLong
@@ -25,23 +25,26 @@ const (
 	betweenChaptersLong
 )
 
-type SilencePosition int
+type silencePosition int
 
 const (
-	betweenChars SilencePosition = iota + 1
+	betweenChars silencePosition = iota + 1
 	betweenWords
 	betweenVerses
 	betweenChapters
 )
 
-const OPACITY_CUTOFF = 0.1
+const opacityCutoff = 0.1
 
+// AlignSilence builds the proofing report's verses: it measures the silences, compares each
+// verse with its transcript, and scores each word.
 type AlignSilence struct {
 	ctx      context.Context
 	conn     db.DBAdapter
 	uromExec uroman.UromanExec
 }
 
+// NewAlignSilence returns an AlignSilence that reads from conn.
 func NewAlignSilence(conn db.DBAdapter) AlignSilence {
 	var a AlignSilence
 	a.ctx = conn.Ctx
@@ -52,7 +55,7 @@ func NewAlignSilence(conn db.DBAdapter) AlignSilence {
 // silencePositionOf classifies the gap between the char at (prevVi, prevWi)
 // and the char at (vi, wi) - both are indices into verses - as within a word,
 // between words, between verses, or between chapters.
-func silencePositionOf(verses []generic.Verse2, prevVi, prevWi, vi, wi int) SilencePosition {
+func silencePositionOf(verses []generic.Verse2, prevVi, prevWi, vi, wi int) silencePosition {
 	switch {
 	case prevVi == vi && prevWi == wi:
 		return betweenChars
@@ -129,7 +132,7 @@ func (a *AlignSilence) Process(langISO string) ([]generic.Verse2, map[string]gen
 		return verses, audioURLs, status
 	}
 	audioURLs, status = db.CreateAudioFileMap(a.conn)
-	a.ComputeOpacity(verses, OPACITY_CUTOFF)
+	a.ComputeOpacity(verses, opacityCutoff)
 	return verses, audioURLs, status
 }
 
@@ -222,12 +225,12 @@ func (a *AlignSilence) SelectDuration(scriptId int64) (float64, *log.Status) {
 func (p *AlignSilence) ComputeOpacity(verses []generic.Verse2, opacityCutoff float64) {
 	for i := range verses {
 		for j := range verses[i].Words {
-			verses[i].Words[j].Opacity = Opacity(verses[i].Words[j].FAScore)
+			verses[i].Words[j].Opacity = opacity(verses[i].Words[j].FAScore)
 		}
 	}
 }
 
-func Opacity(faScore float64) float64 {
+func opacity(faScore float64) float64 {
 	if faScore <= 0.0 {
 		return 0.9
 	} else if faScore < 0.1 {

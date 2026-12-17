@@ -33,7 +33,7 @@ func (a *AlignSilence) CompareLines2ASR(verses []generic.Verse2) ([]generic.Vers
 			result = append(result, newLine)
 		}
 	}
-	ComputeFAWordError(result)
+	computeFAWordError(result)
 	//ComputeMinWordError(result)
 	return result, status
 }
@@ -172,6 +172,7 @@ func (a *AlignSilence) interpolateASRTimestamps(newWord *generic.Word2, start, s
 	}
 }
 
+// Deprecated: nothing in Arti uses this; it is kept for now and may be removed.
 type CDiff struct {
 	Type diffmatchpatch.Operation
 	Char rune
@@ -204,7 +205,7 @@ func (a *AlignSilence) SelectTranscript(scriptId int64) (string, *log.Status) {
 	}
 }
 
-func ComputeFAWordError(verses []generic.Verse2) {
+func computeFAWordError(verses []generic.Verse2) {
 	for i, vs := range verses {
 		for j, wd := range vs.Words {
 			var faChars []fa.FAChar
@@ -226,6 +227,7 @@ func ComputeFAWordError(verses []generic.Verse2) {
 	}
 }
 
+// Deprecated: nothing in Arti uses this; it is kept for now and may be removed.
 func ComputeMinWordError(verses []generic.Verse2) {
 	for i, vs := range verses {
 		for j, wd := range vs.Words {

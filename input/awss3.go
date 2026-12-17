@@ -33,7 +33,7 @@ func AWSS3Input(ctx context.Context, path string) ([]generic.InputFile, *log.Sta
 		return files, log.Error(ctx, 400, err, "Failed to list S3 objects at path:", path)
 	}
 	directory := filepath.Join(os.Getenv("FCBH_DATASET_FILES"), prefix)
-	status = EnsureDirectory(ctx, directory)
+	status = ensureDirectory(ctx, directory)
 	for _, object := range list {
 		objKey := aws.ToString(object.Key)
 		if glob == nil || glob.MatchString(objKey) {
@@ -51,7 +51,7 @@ func AWSS3Input(ctx context.Context, path string) ([]generic.InputFile, *log.Sta
 	return files, nil
 }
 
-func EnsureDirectory(ctx context.Context, directory string) *log.Status {
+func ensureDirectory(ctx context.Context, directory string) *log.Status {
 	_, err := os.Stat(directory)
 	if os.IsNotExist(err) {
 		err2 := os.MkdirAll(directory, os.ModePerm)

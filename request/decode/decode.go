@@ -22,7 +22,7 @@ func Decode(ctx context.Context, requestYaml []byte) (request.Request, *log.Stat
 	var req request.Request
 	var err error
 	reader := bytes.NewReader(requestYaml)
-	if IsJSON(requestYaml) {
+	if isJSON(requestYaml) {
 		decoder := json.NewDecoder(reader)
 		decoder.DisallowUnknownFields()
 		err = decoder.Decode(&req)
@@ -38,7 +38,7 @@ func Decode(ctx context.Context, requestYaml []byte) (request.Request, *log.Stat
 	return req, nil
 }
 
-func IsJSON(b []byte) bool {
+func isJSON(b []byte) bool {
 	b = bytes.TrimSpace(b)
 	return len(b) > 0 && (b[0] == '{' || b[0] == '[')
 }

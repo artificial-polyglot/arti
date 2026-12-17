@@ -14,21 +14,21 @@ import (
 	log "github.com/artificial-polyglot/arti/logger"
 )
 
-func TimestampWriters(ctx context.Context, verses []generic.Verse2) []db.Output {
+func timestampWriters(ctx context.Context, verses []generic.Verse2) []db.Output {
 	var reports []db.Output
 	dir := os.Getenv("FCBH_DATASET_TMP")
-	jsonOut := JSONTimestampHierachyRpt(ctx, dir, verses)
+	jsonOut := jsonTimestampHierachyRpt(ctx, dir, verses)
 	reports = append(reports, jsonOut)
-	scriptsOut := CSVScripts(ctx, dir, verses)
+	scriptsOut := csvScripts(ctx, dir, verses)
 	reports = append(reports, scriptsOut)
-	wordsOut := CSVWords(ctx, dir, verses)
+	wordsOut := csvWords(ctx, dir, verses)
 	reports = append(reports, wordsOut)
-	charsOut := CSVChars(ctx, dir, verses)
+	charsOut := csvChars(ctx, dir, verses)
 	reports = append(reports, charsOut)
 	return reports
 }
 
-func JSONTimestampHierachyRpt(ctx context.Context, dir string, verses []generic.Verse2) db.Output {
+func jsonTimestampHierachyRpt(ctx context.Context, dir string, verses []generic.Verse2) db.Output {
 	var output = db.Output{Component: "timestamp_data", Report: "timestamp_data"}
 	bytes, err := json.MarshalIndent(verses, "", "  ")
 	if err != nil {
@@ -45,7 +45,7 @@ func JSONTimestampHierachyRpt(ctx context.Context, dir string, verses []generic.
 	return output
 }
 
-func CSVScripts(ctx context.Context, dir string, verses []generic.Verse2) db.Output {
+func csvScripts(ctx context.Context, dir string, verses []generic.Verse2) db.Output {
 	var output = db.Output{Component: "timestamp_data", Report: "timestamp_data"}
 	filePath := filepath.Join(dir, "script_timestamps.csv")
 	file, err := os.Create(filePath)
@@ -83,7 +83,7 @@ func CSVScripts(ctx context.Context, dir string, verses []generic.Verse2) db.Out
 	return output
 }
 
-func CSVWords(ctx context.Context, dir string, verses []generic.Verse2) db.Output {
+func csvWords(ctx context.Context, dir string, verses []generic.Verse2) db.Output {
 	var output = db.Output{Component: "timestamp_data", Report: "timestamp_data"}
 	filePath := filepath.Join(dir, "word_timestamps.csv")
 	file, err := os.Create(filePath)
@@ -120,7 +120,7 @@ func CSVWords(ctx context.Context, dir string, verses []generic.Verse2) db.Outpu
 	return output
 }
 
-func CSVChars(ctx context.Context, dir string, verses []generic.Verse2) db.Output {
+func csvChars(ctx context.Context, dir string, verses []generic.Verse2) db.Output {
 	var output = db.Output{Component: "timestamp_data", Report: "timestamp_data"}
 	filePath := filepath.Join(dir, "char_timestamps.csv")
 	file, err := os.Create(filePath)

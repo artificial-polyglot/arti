@@ -12,7 +12,7 @@ import "strings"
 // when you need that). Normalize (lowercase, strip punctuation, etc.) BEFORE
 // calling if you want those handled — this compares whole words verbatim.
 //
-// It emits []Diff, matching the DiffReplace/CharDiff convention: Text holds the
+// It emits []Diff, matching the DiffReplace/charDiff convention: Text holds the
 // reference word for Equal/Replace/Delete and the ASR word for Insert; Replace
 // holds the ASR word on a Replace.
 func WordLevenshtein(refText string, asrText string) []Diff {
@@ -82,9 +82,9 @@ func WordLevenshtein(refText string, asrText string) []Diff {
 	return result
 }
 
-// CountWords tallies a word-level []Diff into S/D/I/hits. Use the resulting
+// countWords tallies a word-level []Diff into S/D/I/hits. Use the resulting
 // Counts.ErrorRate() to get WER: (S+D+I)/RefLen.
-func CountWords(diffs []Diff) Counts {
+func countWords(diffs []Diff) Counts {
 	var c Counts
 	for _, d := range diffs {
 		switch d.Type {

@@ -49,20 +49,20 @@ const (
 	SMTPHostPort       = "SMTP_HOST_PORT"
 	SMTPPassword       = "SMTP_PASSWORD"
 	FCBHDBPKey         = "FCBH_DBP_KEY"
-	RunPodAPIKey       = "RUNPOD_API_KEY"
-	CloudFlareAPIToken = "CLOUDFLARE_API_TOKEN"
-	ModalTokenID       = "MODAL_TOKEN_ID"     // used by cmd/dispatch/modal/run_modal.sh
-	ModalTokenSecret   = "MODAL_TOKEN_SECRET" // used by cmd/dispatch/modal/run_modal.sh
-	DockerHubToken     = "DOCKERHUB_TOKEN"
-	ModalKey           = "MODAL_KEY"    // Proxy key use to submit jobs to modal.com
-	ModalSecret        = "MODAL_SECRET" // Proxy key use to submit jobs to modal.com
+	runPodAPIKey       = "RUNPOD_API_KEY"
+	cloudFlareAPIToken = "CLOUDFLARE_API_TOKEN"
+	modalTokenID       = "MODAL_TOKEN_ID"     // used by cmd/dispatch/modal/run_modal.sh
+	modalTokenSecret   = "MODAL_TOKEN_SECRET" // used by cmd/dispatch/modal/run_modal.sh
+	dockerHubToken     = "DOCKERHUB_TOKEN"
+	modalKey           = "MODAL_KEY"    // Proxy key use to submit jobs to modal.com
+	modalSecret        = "MODAL_SECRET" // Proxy key use to submit jobs to modal.com
 )
 
 // Names lists every secret above.  The arti_secret command gives out only these.
 var Names = []string{S3AccessKeyID, S3SecretAccessKey, S3Region, S3EndpointURL,
 	NtfyAPIToken, SMTPSenderEmail, SMTPHostName, SMTPHostPort, SMTPPassword,
-	FCBHDBPKey, RunPodAPIKey, CloudFlareAPIToken, ModalTokenID, ModalTokenSecret, DockerHubToken,
-	ModalKey, ModalSecret}
+	FCBHDBPKey, runPodAPIKey, cloudFlareAPIToken, modalTokenID, modalTokenSecret, dockerHubToken,
+	modalKey, modalSecret}
 
 var (
 	mu    sync.Mutex

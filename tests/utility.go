@@ -22,9 +22,12 @@ import (
 )
 
 const (
-	HOST       = `http://localhost:8080/`
+	// Deprecated: nothing in Arti uses this; it is kept for now and may be removed.
+	HOST = `http://localhost:8080/`
+	// Deprecated: nothing in Arti uses this; it is kept for now and may be removed.
 	UPLOADHOST = `http://localhost:7777/upload`
-	OUTPUT     = `/Users/gary/FCBH2024/systemtest/`
+	// Deprecated: nothing in Arti uses this; it is kept for now and may be removed.
+	OUTPUT = `/Users/gary/FCBH2024/systemtest/`
 )
 
 type SqliteTest struct {
@@ -55,7 +58,7 @@ func DirectSqlTest(request string, tests []SqliteTest, t *testing.T) string {
 	defer conn.Close()
 	var count int
 	for _, tst := range tests {
-		count = SelectScalarInt(conn, tst.Query, t)
+		count = selectScalarInt(conn, tst.Query, t)
 		if count != tst.Count {
 			t.Error("Count was " + strconv.Itoa(count) + ", expected " + strconv.Itoa(tst.Count) + " ON: " + tst.Query)
 		}
@@ -63,7 +66,7 @@ func DirectSqlTest(request string, tests []SqliteTest, t *testing.T) string {
 	return database
 }
 
-func SelectScalarInt(conn *sql.DB, sql string, t *testing.T) int {
+func selectScalarInt(conn *sql.DB, sql string, t *testing.T) int {
 	var count int
 	rows, err := conn.Query(sql)
 	if err != nil {
@@ -83,6 +86,7 @@ func SelectScalarInt(conn *sql.DB, sql string, t *testing.T) int {
 	return count
 }
 
+// Deprecated: nothing in Arti uses this; it is kept for now and may be removed.
 func CLIExec(requestYaml string, t *testing.T) (string, string) {
 	file, err := os.CreateTemp(os.Getenv(`FCBH_DATASET_TMP`), `request`+"_*.yaml")
 	if err != nil {
@@ -102,7 +106,7 @@ func CLIExec(requestYaml string, t *testing.T) (string, string) {
 	return stdoutBuf.String(), stderrBuf.String()
 }
 
-func ExtractFilename(stdout string) string {
+func extractFilename(stdout string) string {
 	var filename string
 	start := strings.Index(stdout, `Success:`)
 	if start > -1 {
@@ -113,13 +117,14 @@ func ExtractFilename(stdout string) string {
 	return filename
 }
 
+// Deprecated: nothing in Arti uses this; it is kept for now and may be removed.
 func NumCVSLines(content []byte, t *testing.T) int {
 	file := bytes.NewReader(content)
 	reader := csv.NewReader(file)
 	return numCVSLineGeneric(reader, t)
 }
 
-func NumCVSFileLines(filename string, t *testing.T) int {
+func numCVSFileLines(filename string, t *testing.T) int {
 	file, err := os.Open(filename)
 	if err != nil {
 		t.Error(err)
@@ -142,15 +147,15 @@ func numCVSLineGeneric(reader *csv.Reader, t *testing.T) int {
 	return count
 }
 
-func NumJSONFileLines(filename string, t *testing.T) int {
+func numJSONFileLines(filename string, t *testing.T) int {
 	content, err := os.ReadFile(filename)
 	if err != nil {
 		t.Error(err)
 	}
-	return NumJSONLines(content, t)
+	return numJSONLines(content, t)
 }
 
-func NumJSONLines(content []byte, t *testing.T) int {
+func numJSONLines(content []byte, t *testing.T) int {
 	var response []map[string]any
 	err := json.Unmarshal(content, &response)
 	if err != nil {
@@ -160,7 +165,7 @@ func NumJSONLines(content []byte, t *testing.T) int {
 	return count
 }
 
-func NumHTMLFileLines(filename string, t *testing.T) int {
+func numHTMLFileLines(filename string, t *testing.T) int {
 	//count := 0
 	content, err := os.ReadFile(filename)
 	if err != nil {

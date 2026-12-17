@@ -20,21 +20,21 @@ import (
 // <link href="https://cdn.datatables.net/v/dt/jq-3.7.0/dt-2.3.8/datatables.min.css" rel="stylesheet">
 //<script src="https://cdn.datatables.net/v/dt/jq-3.7.0/dt-2.3.8/datatables.min.js"></script>
 
-type HTMLWriter struct {
+type htmlWriter struct {
 	ctx         context.Context
 	datasetName string
 	cutoff      float64
 	out         *os.File
 }
 
-func NewHTMLWriter(ctx context.Context, datasetName string) HTMLWriter {
-	var h HTMLWriter
+func newHTMLWriter(ctx context.Context, datasetName string) htmlWriter {
+	var h htmlWriter
 	h.ctx = ctx
 	h.datasetName = datasetName
 	return h
 }
 
-func (h *HTMLWriter) WriteReport(verses []generic.Verse2, audioURLs map[string]generic.AudioFile,
+func (h *htmlWriter) WriteReport(verses []generic.Verse2, audioURLs map[string]generic.AudioFile,
 	languageISO string, asr request.SpeechToText) (string, *log.Status) {
 	var err error
 	var model string
@@ -61,7 +61,7 @@ func (h *HTMLWriter) WriteReport(verses []generic.Verse2, audioURLs map[string]g
 	return filename, nil
 }
 
-func (h *HTMLWriter) WriteHeading(languageISO string, model string) string {
+func (h *htmlWriter) WriteHeading(languageISO string, model string) string {
 	head := `<!DOCTYPE html>
 <html>
  <head>
@@ -116,10 +116,10 @@ func (h *HTMLWriter) WriteHeading(languageISO string, model string) string {
 	return h.out.Name()
 }
 
-func (h *HTMLWriter) WriteLine(verse generic.Verse2, audioURL generic.AudioFile) {
+func (h *htmlWriter) WriteLine(verse generic.Verse2, audioURL generic.AudioFile) {
 	_, _ = h.out.WriteString("<tr>\n")
 	h.writeCell(strconv.FormatInt(verse.ScriptId, 10))
-	h.writeCell(strconv.FormatFloat(ComputeMinimum(verse.Words), 'f', 4, 64))
+	h.writeCell(strconv.FormatFloat(computeMinimum(verse.Words), 'f', 4, 64))
 	_, _ = h.out.WriteString(`<td class="lowScoreChars"></td>`)
 	h.writeCell(strconv.FormatFloat(startTime(verse.Words), 'f', 2, 64))
 	h.writeCell(strconv.FormatFloat(verse.Duration, 'f', 2, 64))
@@ -163,13 +163,13 @@ func (h *HTMLWriter) WriteLine(verse generic.Verse2, audioURL generic.AudioFile)
 	_, _ = h.out.WriteString("</td></tr>\n")
 }
 
-func (h *HTMLWriter) writeCell(content string) {
+func (h *htmlWriter) writeCell(content string) {
 	_, _ = h.out.WriteString(`<td>`)
 	_, _ = h.out.WriteString(content)
 	_, _ = h.out.WriteString(`</td>`)
 }
 
-func (h *HTMLWriter) WriteEnd() {
+func (h *htmlWriter) WriteEnd() {
 	table := `</tbody>
 	</table>
 `
@@ -327,7 +327,7 @@ func minSecFormat(duration float64) string {
 	return minStr + delim + secStr
 }
 
-func ComputeMinimum(words []generic.Word2) float64 {
+func computeMinimum(words []generic.Word2) float64 {
 	var minimum = 1.0
 	for _, w := range words {
 		if w.FAScore < minimum {

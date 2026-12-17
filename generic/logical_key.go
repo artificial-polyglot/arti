@@ -10,7 +10,6 @@ import (
 // So, that any module that was not specifically about the Bible could use
 // The logical key.  This approach would allow modules that are not specifically
 // for the Bible to use a Bible reference and be certain it has a consistent meaning.
-
 type LogicalKey interface {
 	IsLogicalKey()
 	UniqueKey() string
@@ -82,7 +81,7 @@ func NewVerseRef(key string) VerseRef {
 
 ////////////////// Example of other Use of Logical Key ///////////////
 
-type Publish struct {
+type publish struct {
 	BookId     string
 	ChapterNum int
 	Page       int
@@ -91,7 +90,9 @@ type Publish struct {
 	sequence   int
 }
 
-func (p Publish) IsLogicalKey()       {}
-func (p Publish) UniqueKey() string   { return "" }
-func (p Publish) Description() string { return "" }
-func NewPublish(key string) Publish   { return Publish{} }
+func (p publish) IsLogicalKey()       {}
+func (p publish) UniqueKey() string   { return "" }
+func (p publish) Description() string { return "" }
+
+// Deprecated: nothing in Arti uses this; it is kept for now and may be removed.
+func NewPublish(key string) publish { return publish{} }

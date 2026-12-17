@@ -121,7 +121,7 @@ func (t *Timestamp) Key() string {
 	return t.BookId + ` ` + t.Chapter + `:` + t.VerseStart
 }
 
-type TimestampsResp struct {
+type timestampsResp struct {
 	Data []Timestamp `json:"data"`
 }
 
@@ -136,7 +136,7 @@ func (a *APIDBPTimestamps) Timestamps(bookId string, chapter int) ([]Timestamp, 
 		return result, status
 	}
 	//fmt.Println("BODY:", string(body))
-	var response TimestampsResp
+	var response timestampsResp
 	err := json.Unmarshal(body, &response)
 	if err != nil {
 		return result, log.Error(a.ctx, 500, err, "Error decoding DBP API /timestamp JSON")

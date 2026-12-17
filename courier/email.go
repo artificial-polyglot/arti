@@ -11,7 +11,7 @@ import (
 	"github.com/go-gomail/gomail"
 )
 
-func GoMailSendMail(ctx context.Context, recipients []string, subject string, msg string,
+func goMailSendMail(ctx context.Context, recipients []string, subject string, msg string,
 	attachments []string) *log.Status {
 	senderEmail := secret.Get(secret.SMTPSenderEmail)
 	password := secret.Get(secret.SMTPPassword)

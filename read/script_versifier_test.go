@@ -24,7 +24,7 @@ func TestScriptVersifier(t *testing.T) {
 	filename := filepath.Join(os.Getenv(`FCBH_DATASET_DB`), request.GetTestUser(), "3d_script_versifier", "Text_Aokho_N2IKHMLT.xlsx")
 	fmt.Println(`Filename:`, filename)
 	testament := request.Testament{OT: true, NT: true}
-	reader := NewScriptReader(conn, testament)
+	reader := newScriptReader(conn, testament)
 	status = reader.Read(filename)
 	if status != nil {
 		t.Fatal(status)

@@ -9,9 +9,9 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// Workers are the Cloudflare Workers article deploys.  A hostname's first label names its Worker
+// workers are the Cloudflare workers article deploys.  A hostname's first label names its Worker
 // (SPEC.md 3.4).
-var Workers = []string{"run", "view"}
+var workers = []string{"run", "view"}
 
 // Records are the Workers KV keys and JSON values config push writes (SPEC.md O1).  commit is
 // the arti_config commit being pushed.
@@ -76,7 +76,7 @@ func (c *Config) WorkerHostnames(worker string) []string {
 // HostWorker is the Worker a hostname belongs to: its first label, if that is a Worker's name.
 func HostWorker(host string) string {
 	first, _, _ := strings.Cut(host, ".")
-	if slices.Contains(Workers, first) {
+	if slices.Contains(workers, first) {
 		return first
 	}
 	return ""

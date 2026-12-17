@@ -10,20 +10,21 @@ import (
 	"testing"
 )
 
-type APITest struct {
+type apiTest struct {
 	BibleId  string
 	Expected int
 	Diff     int
 }
 
-func APITestUtility(request string, tests []APITest, t *testing.T) {
+// Deprecated: nothing in Arti uses this; it is kept for now and may be removed.
+func APITestUtility(request string, tests []apiTest, t *testing.T) {
 	for _, tst := range tests {
 		var req = strings.Replace(request, `{bibleId}`, tst.BibleId, 3)
-		stdout, stderr := FCBHDatasetExec(req, t)
+		stdout, stderr := fcbhDatasetExec(req, t)
 		fmt.Println(`STDOUT:`, stdout)
 		fmt.Println(`STDERR:`, stderr)
-		filename := ExtractFilename(req)
-		numLines := NumFileLines(filename, t)
+		filename := extractFilename(req)
+		numLines := numFileLines(filename, t)
 		if numLines >= 0 {
 			if numLines < (tst.Expected-tst.Diff) || numLines > (tst.Expected+tst.Diff) {
 				t.Error(`Expected `, tst.Expected, `records, got`, numLines)
@@ -32,7 +33,7 @@ func APITestUtility(request string, tests []APITest, t *testing.T) {
 	}
 }
 
-func FCBHDatasetExec(requestYaml string, t *testing.T) (string, string) {
+func fcbhDatasetExec(requestYaml string, t *testing.T) (string, string) {
 	file, err := os.CreateTemp(os.Getenv(`FCBH_DATASET_TMP`), `request`+"_*.yaml")
 	if err != nil {
 		t.Fatal(err)
@@ -53,16 +54,16 @@ func FCBHDatasetExec(requestYaml string, t *testing.T) (string, string) {
 	return stdoutBuf.String(), stderrBuf.String()
 }
 
-func NumFileLines(filename string, t *testing.T) int {
+func numFileLines(filename string, t *testing.T) int {
 	extension := filepath.Ext(filename)
 	var numLines int
 	switch extension {
 	case ".json":
-		numLines = NumJSONFileLines(filename, t)
+		numLines = numJSONFileLines(filename, t)
 	case ".csv":
-		numLines = NumCVSFileLines(filename, t)
+		numLines = numCVSFileLines(filename, t)
 	case ".html":
-		numLines = NumHTMLFileLines(filename, t)
+		numLines = numHTMLFileLines(filename, t)
 	case ".sqlite":
 		numLines = -1
 	case ".db":

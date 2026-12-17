@@ -21,12 +21,12 @@ import (
 	"golang.org/x/text/unicode/norm"
 )
 
-type MMSAlign_Input struct {
+type mmsAlign_Input struct {
 	AudioFile string   `json:"audio_file"`
 	NormWords []string `json:"words"`
 }
 
-type Word struct {
+type word struct {
 	verseStr string
 	scriptId int64
 	wordId   int64
@@ -87,12 +87,12 @@ func (m *MMSAlign) ProcessFiles(files []generic.InputFile) *log.Status {
 // processFile will process one audio file through mms forced alignment
 func (m *MMSAlign) processFile(file generic.InputFile) *log.Status {
 	var status *log.Status
-	var faInput MMSAlign_Input
+	var faInput mmsAlign_Input
 	faInput.AudioFile, status = ffmpeg.ConvertMp3ToWav(m.ctx, m.tempDir, file.FilePath())
 	if status != nil {
 		return status
 	}
-	var wordList []Word
+	var wordList []word
 	if file.ScriptLine == "" {
 		faInput.NormWords, wordList, status = m.prepareText(file.BookId, file.Chapter)
 	} else {
@@ -124,15 +124,15 @@ func (m *MMSAlign) processFile(file generic.InputFile) *log.Status {
 	return status
 }
 
-func (m *MMSAlign) prepareText(bookId string, chapter int) ([]string, []Word, *log.Status) {
+func (m *MMSAlign) prepareText(bookId string, chapter int) ([]string, []word, *log.Status) {
 	var textList []string
-	var refList []Word
+	var refList []word
 	var dbWords, status = m.conn.SelectWordsByBookChapter(bookId, chapter)
 	if status != nil {
 		return textList, refList, status
 	}
 	for _, wd := range dbWords {
-		var ref Word
+		var ref word
 		ref.verseStr = wd.VerseStr
 		ref.scriptId = int64(wd.ScriptId)
 		ref.wordId = int64(wd.WordId)
@@ -154,7 +154,7 @@ func (m *MMSAlign) prepareText(bookId string, chapter int) ([]string, []Word, *l
 	return textList, refList, status
 }
 
-func (m *MMSAlign) prepareScriptLineText(scriptLine string) ([]string, []Word, *log.Status) {
+func (m *MMSAlign) prepareScriptLineText(scriptLine string) ([]string, []word, *log.Status) {
 	var textList []string
 	var refList, status = m.selectWordsByScriptLine(scriptLine)
 	if status != nil {
@@ -177,8 +177,8 @@ func (m *MMSAlign) prepareScriptLineText(scriptLine string) ([]string, []Word, *
 	return textList, refList, status
 }
 
-func (m *MMSAlign) selectWordsByScriptLine(scriptLine string) ([]Word, *log.Status) {
-	var results []Word
+func (m *MMSAlign) selectWordsByScriptLine(scriptLine string) ([]word, *log.Status) {
+	var results []word
 	var query = `SELECT s.verse_str, w.script_id, w.word_id, w.word_seq, w.word
 		FROM words w JOIN scripts s ON w.script_id = s.script_id
 		WHERE w.ttype = 'W' AND s.script_num = ? ORDER BY w.word_id`
@@ -188,7 +188,7 @@ func (m *MMSAlign) selectWordsByScriptLine(scriptLine string) ([]Word, *log.Stat
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var rec Word
+		var rec word
 		err = rows.Scan(&rec.verseStr, &rec.scriptId, &rec.wordId, &rec.wordSeq, &rec.word)
 		if err != nil {
 			return results, log.Error(m.ctx, 500, err, query)
@@ -229,15 +229,15 @@ func (m *MMSAlign) normalizeURoman(text string) string {
 	return strings.TrimSpace(text2)
 }
 
-type MMSAlignResult struct {
+type mmsAlignResult struct {
 	Ratio      float64        `json:"ratio"`
 	Dictionary map[string]int `json:"dictionary"`
 	Tokens     [][][]float64  `json:"tokens"`
 }
 
-func (m *MMSAlign) processPyOutput(file generic.InputFile, wordRefs []Word, response string) *log.Status {
+func (m *MMSAlign) processPyOutput(file generic.InputFile, wordRefs []word, response string) *log.Status {
 	var status *log.Status
-	var mmsAlign MMSAlignResult
+	var mmsAlign mmsAlignResult
 	err := json.Unmarshal([]byte(response), &mmsAlign)
 	if err != nil {
 		return log.Error(m.ctx, 500, err, `Error unmarshalling json`)

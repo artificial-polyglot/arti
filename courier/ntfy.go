@@ -14,7 +14,7 @@ import (
 	"github.com/artificial-polyglot/arti/utility/secret"
 )
 
-func SendNtfy(ctx context.Context, topic string, success bool, message string, subject string,
+func sendNtfy(ctx context.Context, topic string, success bool, message string, subject string,
 	priority string, attachment string) *log.Status {
 	dest := "https://ntfy.sh/" + topic
 

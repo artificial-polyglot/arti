@@ -138,7 +138,7 @@ func TestSetValueKeepsLayout(t *testing.T) {
 }
 
 func TestFindDir(t *testing.T) {
-	t.Setenv(EnvConfigDir, exampleDir)
+	t.Setenv(envConfigDir, exampleDir)
 	dir, err := FindDir("")
 	if err != nil || !strings.HasSuffix(dir, "config.example") {
 		t.Errorf("FindDir from the environment = %q, %v", dir, err)

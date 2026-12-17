@@ -68,7 +68,7 @@ func (d *APIDownloadClient) Download(info BibleInfoType) *log.Status {
 				return status
 			}
 		} else {
-			var locations []LocationRec
+			var locations []locationRec
 			locations, status = d.downloadLocation(rec.Id)
 			if status != nil {
 				if status.Status == 403 {
@@ -101,7 +101,7 @@ func (d *APIDownloadClient) downloadPlainText(directory string, filesetId string
 	filePath := filepath.Join(directory, filename)
 	_, err := os.Stat(filePath)
 	if os.IsNotExist(err) {
-		var get = HOST + "download/" + filesetId + "?v=4&limit=100000"
+		var get = host + "download/" + filesetId + "?v=4&limit=100000"
 		fmt.Println("Downloading to", filePath)
 		content, status = httpGet(d.ctx, get, false, filesetId)
 		if status == nil {
@@ -111,7 +111,7 @@ func (d *APIDownloadClient) downloadPlainText(directory string, filesetId string
 	return status
 }
 
-type LocationRec struct {
+type locationRec struct {
 	BookId   string `json:"book_id"`
 	BookName string `json:"book_name"`
 	Chapter  int    `json:"chapter_start"`
@@ -120,26 +120,26 @@ type LocationRec struct {
 	FileSize int    `json:"filesize_in_bytes"`
 	Filename string
 }
-type LocationDownloadRec struct {
-	Data []LocationRec `json:"data"`
+type locationDownloadRec struct {
+	Data []locationRec `json:"data"`
 	Meta any           `json:"meta"`
 }
 
-func (d *APIDownloadClient) downloadLocation(filesetId string) ([]LocationRec, *log.Status) {
-	var result []LocationRec
+func (d *APIDownloadClient) downloadLocation(filesetId string) ([]locationRec, *log.Status) {
+	var result []locationRec
 	var status *log.Status
 	var get string
 	if strings.Contains(filesetId, `usx`) {
-		get = HOST + "bibles/filesets/" + filesetId + "/ALL/1?v=4&limit=100000"
+		get = host + "bibles/filesets/" + filesetId + "/ALL/1?v=4&limit=100000"
 	} else {
-		get = HOST + "download/" + filesetId + "?v=4"
+		get = host + "download/" + filesetId + "?v=4"
 	}
 	var content []byte
 	content, status = httpGet(d.ctx, get, true, filesetId)
 	if status != nil {
 		return result, status
 	}
-	var response LocationDownloadRec
+	var response locationDownloadRec
 	err := json.Unmarshal(content, &response)
 	if err != nil {
 		status = log.Error(d.ctx, 500, err, "Error parsing json for", filesetId)
@@ -151,21 +151,21 @@ func (d *APIDownloadClient) downloadLocation(filesetId string) ([]LocationRec, *
 
 // downloadEachLocation is used when downloadLocation fails on a 403 error.
 // It accesses the location of one chapter at a time using the /bibles/fileset path
-func (d *APIDownloadClient) downloadEachLocation(fileset FilesetType) ([]LocationRec, *log.Status) {
-	var result []LocationRec
+func (d *APIDownloadClient) downloadEachLocation(fileset FilesetType) ([]locationRec, *log.Status) {
+	var result []locationRec
 	var status *log.Status
 	var bookIds = books.RequestedBooks(d.testament)
 	for _, book := range bookIds {
 		maxChapter, _ := books.BookChapterMap[book]
 		for ch := 1; ch <= maxChapter; ch++ {
 			chapter := strconv.Itoa(ch)
-			get := HOST + `bibles/filesets/` + fileset.Id + `/` + book + `/` + chapter + `?v=4&`
+			get := host + `bibles/filesets/` + fileset.Id + `/` + book + `/` + chapter + `?v=4&`
 			var content []byte
 			content, status = httpGet(d.ctx, get, false, fileset.Id)
 			if status != nil {
 				return result, status
 			}
-			var response LocationDownloadRec
+			var response locationDownloadRec
 			err := json.Unmarshal(content, &response)
 			if err != nil {
 				status = log.Error(d.ctx, 500, err, "Error parsing json for", fileset.Id)
@@ -179,7 +179,7 @@ func (d *APIDownloadClient) downloadEachLocation(fileset FilesetType) ([]Locatio
 	return result, status
 }
 
-func (d *APIDownloadClient) sortFileLocations(locations []LocationRec) ([]LocationRec, *log.Status) {
+func (d *APIDownloadClient) sortFileLocations(locations []locationRec) ([]locationRec, *log.Status) {
 	var status *log.Status
 	for i, loc := range locations {
 		get, err := url.Parse(loc.URL)
@@ -197,7 +197,7 @@ func (d *APIDownloadClient) sortFileLocations(locations []LocationRec) ([]Locati
 	return locations, status
 }
 
-func (d *APIDownloadClient) downloadFiles(directory string, locations []LocationRec) *log.Status {
+func (d *APIDownloadClient) downloadFiles(directory string, locations []locationRec) *log.Status {
 	var status *log.Status
 	_, err := os.Stat(directory)
 	if os.IsNotExist(err) {

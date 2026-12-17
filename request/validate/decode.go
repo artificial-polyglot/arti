@@ -62,17 +62,17 @@ func ValidateRequestWASM(jsonBytes []byte) []string {
 	return ValidateRequest(context.Background(), &req)
 }
 
-type RequestValidator struct {
+type requestValidator struct {
 	ctx    context.Context
 	errors []string
 }
 
-func (r *RequestValidator) add(msg string) {
+func (r *requestValidator) add(msg string) {
 	r.errors = append(r.errors, msg)
 }
 
 func ValidateRequest(ctx context.Context, req *request.Request) []string {
-	var r RequestValidator
+	var r requestValidator
 	r.ctx = ctx
 	// The bucket words (s3://Input/ etc.) become the job's buckets here, before validation and
 	// before any download.  validate.wasm has no job, so it only checks them.

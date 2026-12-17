@@ -10,7 +10,7 @@ import (
 	"github.com/artificial-polyglot/arti/generic"
 )
 
-// missingFixture is from N1SKNSEC run 00003, after FixBoundaries: the 7 verses of the known errors
+// missingFixture is from N1SKNSEC run 00003, after fixBoundaries: the 7 verses of the known errors
 // in N1SKNSEC_Audio_Errors.csv, the 9 verses with a doubtful missing word, the 3 verses where
 // Antipas is missing, and a chapter heading.  Each word keeps one char, with the mean qa_align score.
 type missingFixture struct {
@@ -32,7 +32,7 @@ func readMissingFixture(t *testing.T) missingFixture {
 
 func TestFindMissingWordsN1SKNSEC(t *testing.T) {
 	fx := readMissingFixture(t)
-	missing := FindMissingWords(fx.Verses, fx.MMSScores)
+	missing := findMissingWords(fx.Verses, fx.MMSScores)
 	found := make(map[string][]MissingWord) // a word can be in a verse more than once
 	for _, m := range missing {
 		key := refString(m.LineRef) + " " + strings.ToLower(m.Text)
@@ -115,7 +115,7 @@ func TestFindMissingWordsSynthetic(t *testing.T) {
 	}
 	for _, c := range cases {
 		vs.ASRText = c.asr
-		missing := FindMissingWords([]generic.Verse2{vs}, mms)
+		missing := findMissingWords([]generic.Verse2{vs}, mms)
 		got := make(map[string]bool)
 		for _, m := range missing {
 			got[m.Text] = m.Confirmed
@@ -153,7 +153,7 @@ func TestRestoreWords(t *testing.T) {
 	for _, c := range cases {
 		vs.ASRText = c.asr
 		verses := []generic.Verse2{vs}
-		result := RestoreWords(verses, FindMissingWords(verses, mms))
+		result := restoreWords(verses, findMissingWords(verses, mms))
 		if result[0].ASRText != c.want {
 			t.Errorf("%s: got %q, want %q", c.name, result[0].ASRText, c.want)
 		}
@@ -166,7 +166,7 @@ func TestRestoreWords(t *testing.T) {
 // TestRestoreWordsN1SKNSEC checks that after restoring, the only missing words left are the confirmed ones.
 func TestRestoreWordsN1SKNSEC(t *testing.T) {
 	fx := readMissingFixture(t)
-	missing := FindMissingWords(fx.Verses, fx.MMSScores)
+	missing := findMissingWords(fx.Verses, fx.MMSScores)
 	if len(missing) == 0 {
 		t.Skip("the fixture finds no missing words; see TestFindMissingWordsN1SKNSEC")
 	}
@@ -180,7 +180,7 @@ func TestRestoreWordsN1SKNSEC(t *testing.T) {
 		}
 	}
 	var after []string
-	for _, m := range FindMissingWords(RestoreWords(fx.Verses, missing), fx.MMSScores) {
+	for _, m := range findMissingWords(restoreWords(fx.Verses, missing), fx.MMSScores) {
 		after = append(after, refString(m.LineRef)+" "+m.Text)
 	}
 	if !slices.Equal(after, confirmed) {

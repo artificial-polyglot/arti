@@ -17,7 +17,7 @@ func TestScriptReader(t *testing.T) {
 	db.DestroyDatabase(database)
 	conn := db.NewDBAdapter(context.Background(), database)
 	testament := request.Testament{OT: true, NT: true}
-	script := NewScriptReader(conn, testament)
+	script := newScriptReader(conn, testament)
 	filename := filepath.Join(os.Getenv(`FCBH_DATASET_FILES`), bibleId, bibleId+`N2ST.xlsx`)
 	fmt.Println(`Filename:`, filename)
 	status := script.Read(filename)

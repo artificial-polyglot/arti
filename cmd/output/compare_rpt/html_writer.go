@@ -18,7 +18,7 @@ import (
 //go:embed karaoke.js
 var karaokeScript string
 
-type HTMLWriter struct {
+type htmlWriter struct {
 	ctx         context.Context
 	datasetName string
 	out         *os.File
@@ -28,14 +28,14 @@ type HTMLWriter struct {
 	deleteSum   int
 }
 
-func NewHTMLWriter(ctx context.Context, datasetName string) HTMLWriter {
-	var h HTMLWriter
+func newHTMLWriter(ctx context.Context, datasetName string) htmlWriter {
+	var h htmlWriter
 	h.ctx = ctx
 	h.datasetName = datasetName
 	return h
 }
 
-func (h *HTMLWriter) WriteReport(records []generic.Pair, languageISO string, fileMap map[string]generic.AudioFile) (string, *log.Status) {
+func (h *htmlWriter) WriteReport(records []generic.Pair, languageISO string, fileMap map[string]generic.AudioFile) (string, *log.Status) {
 	var err error
 	h.fileMap = fileMap
 	filePath := filepath.Join(os.Getenv(`FCBH_DATASET_TMP`), h.datasetName+"_Compare.html")
@@ -51,7 +51,7 @@ func (h *HTMLWriter) WriteReport(records []generic.Pair, languageISO string, fil
 	return filePath, nil
 }
 
-func (h *HTMLWriter) WriteHeading(languageISO string) {
+func (h *htmlWriter) WriteHeading(languageISO string) {
 	head := `<!DOCTYPE html>
 <html>
  <head>
@@ -113,7 +113,7 @@ func (h *HTMLWriter) WriteHeading(languageISO string) {
 	//return h.out.Name()
 }
 
-func (h *HTMLWriter) WriteLine(verse generic.Pair) {
+func (h *htmlWriter) WriteLine(verse generic.Pair) {
 	largest := verse.LargestLength()
 	if largest > 2 {
 		h.diffCount++
@@ -146,13 +146,13 @@ func (h *HTMLWriter) WriteLine(verse generic.Pair) {
 	}
 }
 
-func (h *HTMLWriter) writeCell(content string) {
+func (h *htmlWriter) writeCell(content string) {
 	_, _ = h.out.WriteString(`<td>`)
 	_, _ = h.out.WriteString(content)
 	_, _ = h.out.WriteString(`</td>`)
 }
 
-func (h *HTMLWriter) WriteEnd() {
+func (h *htmlWriter) WriteEnd() {
 	table := `</tbody>
 	</table>
 `
@@ -247,7 +247,7 @@ $('#playSpeed').on('change', function () {
 	_ = h.out.Close()
 }
 
-func (h *HTMLWriter) minSecFormat(duration float64) string {
+func (h *htmlWriter) minSecFormat(duration float64) string {
 	if duration > 0.5 {
 		duration -= 0.5
 	} else {

@@ -97,6 +97,7 @@ func SelectCharData(conn db.DBAdapter) ([]generic.Verse2, *log.Status) {
 	return verses, nil
 }
 
+// AddASRTranscript sets the ASRText of each verse to its transcript from scripts_qa_align.
 func AddASRTranscript(conn db.DBAdapter, verses []generic.Verse2) *log.Status {
 	align := NewAlignSilence(conn)
 	for i := range verses {

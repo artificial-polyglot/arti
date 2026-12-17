@@ -15,7 +15,7 @@ import (
 	"gonum.org/v1/gonum/stat"
 )
 
-type SilenceWordRec struct {
+type silenceWordRec struct {
 	BookId          string
 	ChapterNum      int
 	VerseStr        string
@@ -27,7 +27,7 @@ type SilenceWordRec struct {
 	DurationPerChar float64
 }
 
-func WordSilencePruner(ctx context.Context, conn db.DBAdapter, stdDevOverMean float64) *log.Status {
+func wordSilencePruner(ctx context.Context, conn db.DBAdapter, stdDevOverMean float64) *log.Status {
 	_, err := conn.DB.Exec("DROP TABLE IF EXISTS pruned_silence")
 	if err != nil {
 		return log.Error(ctx, 500, err, "Error while dropping pruned silence.")
@@ -61,7 +61,7 @@ func WordSilencePruner(ctx context.Context, conn db.DBAdapter, stdDevOverMean fl
 	return nil
 }
 
-func selectWordSilences(ctx context.Context, conn db.DBAdapter) []SilenceWordRec {
+func selectWordSilences(ctx context.Context, conn db.DBAdapter) []silenceWordRec {
 	var query = `SELECT s.book_id, s.chapter_num, s.verse_str,
 		w.word_id, length(w.word), w.word_begin_ts, w.word_end_ts
 		FROM scripts s JOIN words w ON s.script_id = w.script_id
@@ -72,9 +72,9 @@ func selectWordSilences(ctx context.Context, conn db.DBAdapter) []SilenceWordRec
 		os.Exit(1)
 	}
 	defer rows.Close()
-	var results []SilenceWordRec
+	var results []silenceWordRec
 	for rows.Next() {
-		var s SilenceWordRec
+		var s silenceWordRec
 		err = rows.Scan(&s.BookId, &s.ChapterNum, &s.VerseStr, &s.WordId, &s.WordLength, &s.BeginTS, &s.EndTS)
 		if err != nil {
 			_ = log.Error(ctx, 500, err, `Error scanning in Select Silence`)
@@ -96,7 +96,7 @@ func selectWordSilences(ctx context.Context, conn db.DBAdapter) []SilenceWordRec
 	return results
 }
 
-func findWordOutliers(ctx context.Context, silences []SilenceWordRec, stdDevOverMean float64) []SilenceWordRec {
+func findWordOutliers(ctx context.Context, silences []silenceWordRec, stdDevOverMean float64) []silenceWordRec {
 	var durPerChar []float64
 	for _, sil := range silences {
 		durPerChar = append(durPerChar, sil.DurationPerChar)
@@ -106,7 +106,7 @@ func findWordOutliers(ctx context.Context, silences []SilenceWordRec, stdDevOver
 	stdDev := stat.StdDev(durPerChar, nil)
 	log.Info(ctx, "StdDev: ", strconv.FormatFloat(stdDev, 'f', 2, 64))
 	cutoff := mean + stdDevOverMean*stdDev
-	var results []SilenceWordRec
+	var results []silenceWordRec
 	for _, sil := range silences {
 		if sil.DurationPerChar > cutoff {
 			results = append(results, sil)

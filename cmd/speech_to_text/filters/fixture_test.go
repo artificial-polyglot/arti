@@ -12,7 +12,7 @@ import (
 // of each, and the stats of the whole dataset.
 type fixture struct {
 	Stats  Stats
-	Clips  map[int64]Clip
+	Clips  map[int64]clipSpan
 	Verses []generic.Verse2
 }
 

@@ -10,10 +10,10 @@ import (
 	log "github.com/artificial-polyglot/arti/logger"
 )
 
-func ExecComponentInterim(ctx context.Context, componentPath string, database db.DBAdapter, args ...string) (db.DBAdapter, *log.Status) {
+func execComponentInterim(ctx context.Context, componentPath string, database db.DBAdapter, args ...string) (db.DBAdapter, *log.Status) {
 	dbPath := database.DatabasePath
 	database.Close()
-	newDBPath, status := ExecComponent(ctx, componentPath, dbPath, args...)
+	newDBPath, status := execComponent(ctx, componentPath, dbPath, args...)
 	if status != nil {
 		return db.DBAdapter{}, status
 	}
@@ -22,7 +22,7 @@ func ExecComponentInterim(ctx context.Context, componentPath string, database db
 	return newDatabase, nil
 }
 
-func ExecComponent(ctx context.Context, componentPath string, databasePath string, args ...string) (string, *log.Status) {
+func execComponent(ctx context.Context, componentPath string, databasePath string, args ...string) (string, *log.Status) {
 	cmd := exec.Command(componentPath, args...)
 	cmd.Stdin = strings.NewReader(databasePath + "\n")
 	var out, outErr bytes.Buffer

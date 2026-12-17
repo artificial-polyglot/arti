@@ -17,36 +17,38 @@ import (
 	"github.com/artificial-polyglot/arti/utility/s3_datastore"
 )
 
-const CompareRptCutoff = 2
+const compareRptCutoff = 2
 
-type PruneSource int
+type pruneSource int
 
 const (
-	NotPruned PruneSource = iota
-	FAScore
-	Silence
-	Both
+	notPruned pruneSource = iota
+	faScore
+	silence
+	both
 )
 
-func (p PruneSource) String() string {
+func (p pruneSource) String() string {
 	switch p {
-	case NotPruned:
+	case notPruned:
 		return "Not Pruned"
-	case FAScore:
+	case faScore:
 		return "FAScore Pruned"
-	case Silence:
+	case silence:
 		return "Silence Pruned"
-	case Both:
+	case both:
 		return "Both Pruned"
 	default:
 		return "unknown"
 	}
 }
 
+// Process writes the validation report for the run's database and returns it. See the package
+// comment for what the report shows.
 func Process(database db.DBAdapter, req request.Request) ([]db.Output, *log.Status) {
 	ctx := database.Ctx
 	var output []db.Output
-	verses, status := SelectVerses(database)
+	verses, status := selectVerses(database)
 	if status != nil {
 		return output, status
 	}
@@ -60,16 +62,16 @@ func Process(database db.DBAdapter, req request.Request) ([]db.Output, *log.Stat
 			return output, status
 		}
 	}
-	phraseMode, status := UsesPhrasePruning(database)
+	phraseMode, status := usesPhrasePruning(database)
 	if status != nil {
 		return output, status
 	}
 	var prunedMap map[int64]prunedVerse
 	var phrases phraseData
 	if phraseMode {
-		phrases, status = SelectPhraseData(database)
+		phrases, status = selectPhraseData(database)
 	} else {
-		prunedMap, status = SelectPrunedData(database)
+		prunedMap, status = selectPrunedData(database)
 	}
 	if status != nil {
 		return output, status
@@ -90,13 +92,13 @@ func Process(database db.DBAdapter, req request.Request) ([]db.Output, *log.Stat
 		r := computeCER(filtered)
 		after = &r
 	}
-	knownErrorList, status1 := ReadAudioErrorData(ctx, req.DatasetName, req.AudioData.AWSS3)
+	knownErrorList, status1 := readAudioErrorData(ctx, req.DatasetName, req.AudioData.AWSS3)
 	if status1 != nil {
 		return output, status1
 	}
 	var knownErrors []knownError
 	if len(knownErrorList) > 0 {
-		faRankMap, status3 := SelectVerseFARank(database)
+		faRankMap, status3 := selectVerseFARank(database)
 		if status3 != nil {
 			return output, status3
 		}
@@ -124,8 +126,8 @@ func Process(database db.DBAdapter, req request.Request) ([]db.Output, *log.Stat
 
 // cerResult is the char error counts by prune status, and of the validation set.
 type cerResult struct {
-	charCnt    map[PruneSource]diff.Counts
-	sampleCnt  map[PruneSource]int
+	charCnt    map[pruneSource]diff.Counts
+	sampleCnt  map[pruneSource]int
 	validation validationSet
 }
 
@@ -140,12 +142,12 @@ func checkFilteredKnownErrors(beforeErrs []knownError, filtered []generic.Verse2
 		result[i].filtered = true
 		result[i].beforeLargest = bf.largestDiff
 		result[i].beforeDiffs = bf.diffs
-		if !result[i].found || bf.largestDiff <= CompareRptCutoff || result[i].largestDiff > CompareRptCutoff {
+		if !result[i].found || bf.largestDiff <= compareRptCutoff || result[i].largestDiff > compareRptCutoff {
 			continue
 		}
 		stages := res.VerseStages(result[i].scriptId)
 		for _, st := range stages[min(1, len(stages)):] {
-			if _, largest, _ := verseDiff(st.Verse); largest <= CompareRptCutoff {
+			if _, largest, _ := verseDiff(st.Verse); largest <= compareRptCutoff {
 				result[i].removedBy = st.Name
 				break
 			}
@@ -156,7 +158,7 @@ func checkFilteredKnownErrors(beforeErrs []knownError, filtered []generic.Verse2
 
 type prunedVerse struct {
 	scriptId   int64
-	reason     PruneSource
+	reason     pruneSource
 	minFAScore float64
 	reference  generic.VerseRef
 }
@@ -172,7 +174,7 @@ type faRank struct {
 type knownError struct {
 	reference   string
 	scriptId    int64
-	pruned      PruneSource
+	pruned      pruneSource
 	status      string // when set, reported instead of pruned
 	faRank      faRank
 	faRankFound bool
@@ -188,12 +190,12 @@ type knownError struct {
 	removedBy     string // the filter that took the error below the cutoff, if one did
 }
 
-func computeCharLevenshtein(verses []generic.Verse2, pruned map[int64]prunedVerse) (map[PruneSource]diff.Counts, map[PruneSource]int) {
-	result := map[PruneSource]diff.Counts{NotPruned: {}, FAScore: {}, Silence: {}, Both: {}}
-	verseCount := make(map[PruneSource]int)
+func computeCharLevenshtein(verses []generic.Verse2, pruned map[int64]prunedVerse) (map[pruneSource]diff.Counts, map[pruneSource]int) {
+	result := map[pruneSource]diff.Counts{notPruned: {}, faScore: {}, silence: {}, both: {}}
+	verseCount := make(map[pruneSource]int)
 	for _, vs := range verses {
 		cnt := diff.Count(diff.CharLevenshtein(vs.Text(), vs.ASRText))
-		reason := pruned[vs.ScriptId].reason // missing verse -> zero value, NotPruned
+		reason := pruned[vs.ScriptId].reason // missing verse -> zero value, notPruned
 		total := result[reason]
 		total.Add(cnt)
 		result[reason] = total
@@ -241,7 +243,7 @@ func checkKnownErrors(verses []generic.Verse2, prune map[int64]prunedVerse, faRa
 			if ok {
 				known.pruned = pruned.reason
 			} else {
-				known.pruned = NotPruned
+				known.pruned = notPruned
 			}
 			known.faRank, known.faRankFound = faRanks[vs.ScriptId]
 			known.cer, known.largestDiff, known.diffs = verseDiff(vs)
@@ -261,10 +263,10 @@ func verseDiff(vs generic.Verse2) (diff.Counts, int, []diff.Diff) {
 	return cer, pair.LargestLength(), diffs
 }
 
-// SelectVerseFARank ranks verses exactly as cmd/training/wav2vec2 VerseDataPruner
+// selectVerseFARank ranks verses exactly as cmd/training/wav2vec2 VerseDataPruner
 // does (min word fa_score, ties by script_id, headings excluded), so a
 // percentile at or below pctExcludePruneData means the verse was FA pruned.
-func SelectVerseFARank(database db.DBAdapter) (map[int64]faRank, *log.Status) {
+func selectVerseFARank(database db.DBAdapter) (map[int64]faRank, *log.Status) {
 	ctx := database.Ctx
 	var result = make(map[int64]faRank)
 	query := `WITH verse_min AS (
@@ -301,10 +303,10 @@ func SelectVerseFARank(database db.DBAdapter) (map[int64]faRank, *log.Status) {
 	return result, nil
 }
 
-// SelectVerses is pulling in all kinds of not needed data from the qa_align tables.  The only
+// selectVerses is pulling in all kinds of not needed data from the qa_align tables.  The only
 // data that is used by this module from this data is script_id, book_id, chapter_num, verse_str,
 // text pulled from words table, and transcript from scripts_qa_align.
-func SelectVerses(database db.DBAdapter) ([]generic.Verse2, *log.Status) {
+func selectVerses(database db.DBAdapter) ([]generic.Verse2, *log.Status) {
 	verses, status := proofing_rpt.SelectCharData(database)
 	if status != nil {
 		return verses, status
@@ -325,7 +327,7 @@ type audioError struct {
 	text      string
 }
 
-func ReadAudioErrorData(ctx context.Context, datasetName string, s3AudioPath string) ([]audioError, *log.Status) {
+func readAudioErrorData(ctx context.Context, datasetName string, s3AudioPath string) ([]audioError, *log.Status) {
 	var result []audioError
 	const scheme = "s3://"
 	parts := strings.SplitN(strings.TrimPrefix(s3AudioPath, scheme), "/", 3)
@@ -369,7 +371,7 @@ func ReadAudioErrorData(ctx context.Context, datasetName string, s3AudioPath str
 	return result, nil
 }
 
-func SelectPrunedData(database db.DBAdapter) (map[int64]prunedVerse, *log.Status) {
+func selectPrunedData(database db.DBAdapter) (map[int64]prunedVerse, *log.Status) {
 	ctx := database.Ctx
 	var result = make(map[int64]prunedVerse)
 	union, status := prunedUnion(database,
@@ -399,7 +401,7 @@ func SelectPrunedData(database db.DBAdapter) (map[int64]prunedVerse, *log.Status
 		p.reference = generic.VerseRef{BookId: bookId, ChapterNum: chapterNum, VerseStr: verseStr}
 		exists, found := result[p.scriptId]
 		if found {
-			exists.reason = Both
+			exists.reason = both
 			result[p.scriptId] = exists
 		} else {
 			result[p.scriptId] = p

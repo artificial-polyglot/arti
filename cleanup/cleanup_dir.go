@@ -12,12 +12,12 @@ import (
 func CleanupDownloadDirectory(ctx context.Context) {
 	downloadDir := os.Getenv("FCBH_DATASET_FILES")
 	maxAge := 3 * 24 * time.Hour // 3 day
-	_ = CleanupDirectory(ctx, downloadDir, maxAge)
+	_ = cleanupDirectory(ctx, downloadDir, maxAge)
 	tmpDir := os.Getenv("FCBH_DATASET_TMP")
-	_ = CleanupDirectory(ctx, tmpDir, maxAge)
+	_ = cleanupDirectory(ctx, tmpDir, maxAge)
 }
 
-func CleanupDirectory(ctx context.Context, directory string, maxAge time.Duration) *log.Status {
+func cleanupDirectory(ctx context.Context, directory string, maxAge time.Duration) *log.Status {
 	now := time.Now()
 	count := 0
 	entries, err := os.ReadDir(directory)

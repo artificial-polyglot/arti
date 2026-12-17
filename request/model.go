@@ -210,8 +210,9 @@ const (
 	TextPlain     MediaType = "text_plain"
 	TextScript    MediaType = "text_script"
 	TextCSV       MediaType = "text_csv"
-	TextSTT       MediaType = "text_stt"
-	TextNone      MediaType = ""
+	// Deprecated: nothing in Arti uses this; it is kept for now and may be removed.
+	TextSTT  MediaType = "text_stt"
+	TextNone MediaType = ""
 )
 
 func (b BibleBrainText) TextType() MediaType {

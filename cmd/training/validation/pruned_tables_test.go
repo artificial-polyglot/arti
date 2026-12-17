@@ -18,16 +18,16 @@ func TestPrunedTablesAbsent(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	pruned, status := SelectPrunedData(conn)
+	pruned, status := selectPrunedData(conn)
 	if status != nil || len(pruned) != 0 {
 		t.Fatal("SelectPrunedData with no pruning tables:", status, len(pruned))
 	}
-	phraseMode, status := UsesPhrasePruning(conn)
+	phraseMode, status := usesPhrasePruning(conn)
 	if status != nil || phraseMode {
 		t.Fatal("UsesPhrasePruning with no pruning tables:", status, phraseMode)
 	}
 
-	// pruned_data alone, by phrase.  SelectPhraseData runs only then, so phrases exists too.
+	// pruned_data alone, by phrase.  selectPhraseData runs only then, so phrases exists too.
 	for _, ddl := range []string{
 		`CREATE TABLE pruned_data (script_id INTEGER, phrase_id INTEGER, min_fa_score REAL)`,
 		`CREATE TABLE phrases (phrase_id INTEGER, script_id INTEGER, first_word_seq INTEGER, last_word_seq INTEGER)`,
@@ -44,12 +44,12 @@ func TestPrunedTablesAbsent(t *testing.T) {
 	if _, err = conn.DB.Exec(`INSERT INTO pruned_data VALUES (7, 3, 0.2)`); err != nil {
 		t.Fatal(err)
 	}
-	pruned, status = SelectPrunedData(conn)
-	if status != nil || len(pruned) != 1 || pruned[7].reason != FAScore {
+	pruned, status = selectPrunedData(conn)
+	if status != nil || len(pruned) != 1 || pruned[7].reason != faScore {
 		t.Fatal("SelectPrunedData with pruned_data only:", status, pruned)
 	}
-	phrases, status := SelectPhraseData(conn)
-	if status != nil || len(phrases.pruned) != 1 || phrases.pruned[3] != FAScore {
+	phrases, status := selectPhraseData(conn)
+	if status != nil || len(phrases.pruned) != 1 || phrases.pruned[3] != faScore {
 		t.Fatal("SelectPhraseData with pruned_data only:", status, phrases.pruned)
 	}
 }

@@ -43,7 +43,7 @@ type CDiff struct {
 	Replace rune
 }
 
-func CharDiff(refText string, asrText string) []CDiff {
+func charDiff(refText string, asrText string) []CDiff {
 	var result []CDiff
 	diffs := DiffReplace(refText, asrText)
 	//diffs := DiffConvert(refText, asrText)
@@ -184,6 +184,7 @@ func Diff2CDiff(diffs []Diff) []CDiff {
 	return result
 }
 
+// Deprecated: nothing in Arti uses this; it is kept for now and may be removed.
 func ReadableDiff(diffs []Diff) string {
 	var result []string
 	for _, df := range diffs {

@@ -148,7 +148,7 @@ func (l *LanguageTree) descendantSearch(start *Language, search string, limit in
 	if start == nil {
 		return results, depth
 	}
-	var queue LanguageQueue
+	var queue languageQueue
 	queue.Enqueue(start, 0)
 	for !queue.IsEmpty() {
 		item := queue.Dequeue()

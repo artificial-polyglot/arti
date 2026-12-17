@@ -11,7 +11,7 @@ import (
 	"github.com/artificial-polyglot/arti/utility/uroman"
 )
 
-func CompareReport(conn db.DBAdapter, langISO string, sttFilters request.STTFilters) ([]generic.Pair, map[string]generic.AudioFile, filters.Results, *log.Status) {
+func compareReport(conn db.DBAdapter, langISO string, sttFilters request.STTFilters) ([]generic.Pair, map[string]generic.AudioFile, filters.Results, *log.Status) {
 	var records []generic.Pair
 	var fileMap map[string]generic.AudioFile
 	verses, status := proofing_rpt.SelectCharData(conn)

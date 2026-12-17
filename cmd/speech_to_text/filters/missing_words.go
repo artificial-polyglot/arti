@@ -27,13 +27,13 @@ import (
 //
 // A confirmed word stays missing, and is reported as a reading error.  A doubtful word, one the base
 // model found in the audio, is taken as an ASR error and restored to the transcript where the diff
-// deleted it, so later reports do not show it as a difference.  Run it after FilterAlignmentErrors, so
+// deleted it, so later reports do not show it as a difference.  Run it after filterAlignmentErrors, so
 // that words moved to another verse are not reported as missing, and after the hallucination filter,
 // so that a restored word cannot be removed again as an insert.
 
-// MMSLimit is the most mms_align fa_score of a missing word that is confirmed.  In N1SKNSEC, missing
+// mmsLimit is the most mms_align fa_score of a missing word that is confirmed.  In N1SKNSEC, missing
 // words scored either 0.175 or less, or 0.61 or more, and 11.9% of words that ASR heard score below it.
-const MMSLimit = 0.2
+const mmsLimit = 0.2
 
 // MissingWord is one word of the text that is wholly missing from the ASR transcript.
 type MissingWord struct {
@@ -46,6 +46,8 @@ type MissingWord struct {
 	Confirmed bool    // mms_align finds the word missing from the audio; otherwise it is restored
 }
 
+// Reason returns whether the word was confirmed missing or restored, and the mms_align score
+// that decided it. It is written as one line, for logs and tests.
 func (m MissingWord) Reason() string {
 	score := strconv.FormatFloat(m.MMSScore, 'f', 2, 64)
 	if m.Confirmed {
@@ -54,22 +56,22 @@ func (m MissingWord) Reason() string {
 	return "restored: mms_align score " + score + " says the word was read"
 }
 
-// FilterMissingWords returns every whole word missing from a transcript, with the decision made about
+// filterMissingWords returns every whole word missing from a transcript, with the decision made about
 // it, and the verses with each doubtful word restored to the transcript.  The input verses are not
 // changed.  verses must have qa_align chars and ASR transcripts, as proofing_rpt.SelectCharData and
 // AddASRTranscript return them.
-func FilterMissingWords(conn db.DBAdapter, verses []generic.Verse2) ([]generic.Verse2, []MissingWord, *log.Status) {
-	scores, status := SelectMMSScores(conn)
+func filterMissingWords(conn db.DBAdapter, verses []generic.Verse2) ([]generic.Verse2, []MissingWord, *log.Status) {
+	scores, status := selectMMSScores(conn)
 	if status != nil {
 		return verses, nil, status
 	}
-	missing := FindMissingWords(verses, scores)
-	return RestoreWords(verses, missing), missing, nil
+	missing := findMissingWords(verses, scores)
+	return restoreWords(verses, missing), missing, nil
 }
 
-// RestoreWords returns a copy of verses with every missing word that is not confirmed put back into
+// restoreWords returns a copy of verses with every missing word that is not confirmed put back into
 // its transcript.
-func RestoreWords(verses []generic.Verse2, missing []MissingWord) []generic.Verse2 {
+func restoreWords(verses []generic.Verse2, missing []MissingWord) []generic.Verse2 {
 	restore := make(map[int64]map[int]bool) // word indexes to restore, by script id
 	for _, m := range missing {
 		if m.Confirmed {
@@ -136,8 +138,8 @@ func restoreVerse(vs generic.Verse2, restore map[int]bool) string {
 	return strings.Join(strings.Fields(string(out)), " ")
 }
 
-// SelectMMSScores reads the fa_score that mms_align gave each word.
-func SelectMMSScores(conn db.DBAdapter) (map[int64]float64, *log.Status) {
+// selectMMSScores reads the fa_score that mms_align gave each word.
+func selectMMSScores(conn db.DBAdapter) (map[int64]float64, *log.Status) {
 	scores := make(map[int64]float64)
 	query := `SELECT word_id, fa_score FROM words WHERE ttype = 'W'`
 	rows, err := conn.DB.Query(query)
@@ -161,9 +163,9 @@ func SelectMMSScores(conn db.DBAdapter) (map[int64]float64, *log.Status) {
 	return scores, nil
 }
 
-// FindMissingWords returns every whole word of verses missing from its transcript.  mmsScores holds
+// findMissingWords returns every whole word of verses missing from its transcript.  mmsScores holds
 // the mms_align fa_score of each word, by word id.
-func FindMissingWords(verses []generic.Verse2, mmsScores map[int64]float64) []MissingWord {
+func findMissingWords(verses []generic.Verse2, mmsScores map[int64]float64) []MissingWord {
 	var result []MissingWord
 	for _, vs := range verses {
 		if len(vs.Words) == 0 {
@@ -188,7 +190,7 @@ func FindMissingWords(verses []generic.Verse2, mmsScores map[int64]float64) []Mi
 			}
 			mw := MissingWord{ScriptId: vs.ScriptId, LineRef: vs.LineRef, WordIndex: w, Text: wd.Text,
 				QAScore: geoCharScore(wd), MMSScore: mmsScores[wd.WordId]}
-			mw.Confirmed = mw.MMSScore < MMSLimit
+			mw.Confirmed = mw.MMSScore < mmsLimit
 			result = append(result, mw)
 		}
 	}

@@ -76,7 +76,7 @@ clip.  Use the method the Hugging Face ASR pipeline uses for long audio:
 
 Windows don't need to be cut at pauses, because the dropped edges hide the cut (true for the
 forced alignment; see 4.4 for what long windows do to the transcript).  `W = 20` also
-keeps every window inside the Mac MPS limit, so `FilterLongClips` isn't needed in chapter mode.
+keeps every window inside the Mac MPS limit, so `filterLongClips` isn't needed in chapter mode.
 
 ### 4.2 Transcript characters
 

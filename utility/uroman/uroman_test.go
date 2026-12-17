@@ -45,7 +45,7 @@ func TestURoman(t *testing.T) {
 		t.Fatal(status)
 	}
 	var hasUroman bool
-	hasUroman, status = CheckUroman(conn)
+	hasUroman, status = checkUroman(conn)
 	if status != nil {
 		t.Fatal(status)
 	}

@@ -26,10 +26,10 @@ type Run struct {
 // RunPlatforms are the values of run.platform.  The run page's runner_client.js has the same list.
 var RunPlatforms = []string{"runpod", "runpod_pod", "modal"}
 
-// RunDescription is one log line about this run: the run section, the build that is running
+// runDescription is one log line about this run: the run section, the build that is running
 // (ARTI_VERSION, which build sets in the image) and the platform's id for the job, which is known
 // only once it runs.
-func RunDescription(run Run, getenv func(string) string) string {
+func runDescription(run Run, getenv func(string) string) string {
 	var parts []string
 	add := func(name, value string) {
 		if value != "" {
@@ -58,5 +58,5 @@ func RunDescription(run Run, getenv func(string) string) string {
 	return "Run: " + strings.Join(parts, " ")
 }
 
-// DescribeRun is RunDescription with the process's environment.
-func DescribeRun(run Run) string { return RunDescription(run, os.Getenv) }
+// DescribeRun is runDescription with the process's environment.
+func DescribeRun(run Run) string { return runDescription(run, os.Getenv) }

@@ -6,7 +6,7 @@ import (
 	"github.com/artificial-polyglot/arti/request"
 )
 
-func (r *RequestValidator) Depend(req request.Request) {
+func (r *requestValidator) Depend(req request.Request) {
 	if req.Database.AWSS3 != "" {
 		if req.IsNew {
 			r.add(`When database.aws_s3 is set, is_new must be false`)

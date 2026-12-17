@@ -15,7 +15,7 @@ Rather than use the extension to identify the type, it uses the first
 two bytes.
 */
 
-func ReadSheet(filePath string) ([][]string, error) {
+func readSheet(filePath string) ([][]string, error) {
 	f, err := os.Open(filePath)
 	if err != nil {
 		return nil, err
@@ -25,16 +25,16 @@ func ReadSheet(filePath string) ([][]string, error) {
 	_ = f.Close()
 
 	if buf[0] == 0x50 && buf[1] == 0x4B {
-		return ReadXLSXSheet(filePath)
+		return readXLSXSheet(filePath)
 	}
 	if buf[0] == 0xD0 && buf[1] == 0xCF {
-		return ReadXLSSheet(filePath)
+		return readXLSSheet(filePath)
 	}
 	return nil, fmt.Errorf("unrecognized spreadsheet file format: %s", filePath)
 
 }
 
-func ReadXLSXSheet(filePath string) ([][]string, error) {
+func readXLSXSheet(filePath string) ([][]string, error) {
 	var rows [][]string
 	file, err := excelize.OpenFile(filePath)
 	if err != nil {
@@ -46,7 +46,7 @@ func ReadXLSXSheet(filePath string) ([][]string, error) {
 	return rows, err
 }
 
-func ReadXLSSheet(filePath string) ([][]string, error) {
+func readXLSSheet(filePath string) ([][]string, error) {
 	var rows [][]string
 	cmd := exec.Command("python",
 		"./excel_xlrd.py",

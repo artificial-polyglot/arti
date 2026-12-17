@@ -11,16 +11,16 @@ import (
 )
 
 const (
-	HOST = "https://4.dbt.io/api/"
+	host = "https://4.dbt.io/api/"
 )
 
-func HttpGet(ctx context.Context, url string, desc string) ([]byte, *log.Status) {
+func httpGetStrict(ctx context.Context, url string, desc string) ([]byte, *log.Status) {
 	return httpGet(ctx, url, false, desc)
 }
 
 func httpGet(ctx context.Context, url string, ok403 bool, desc string) ([]byte, *log.Status) {
 	var body []byte
-	if strings.Contains(url, HOST) {
+	if strings.Contains(url, host) {
 		url += `&limit=100000&key=` + secret.Get(secret.FCBHDBPKey)
 	}
 	resp, err := http.Get(url)

@@ -11,11 +11,11 @@ import (
 	ffmpeg "github.com/u2takey/ffmpeg-go"
 )
 
-type ProbeData struct {
-	Format ProbeFormat `json:"format"`
+type probeData struct {
+	Format probeFormat `json:"format"`
 }
 
-type ProbeFormat struct {
+type probeFormat struct {
 	Filename       string `json:"filename"`
 	NBStreams      int    `json:"nb_streams"`
 	NBProgress     int    `json:"nb_programs"`
@@ -31,7 +31,7 @@ type ProbeFormat struct {
 
 func GetAudioDuration(ctx context.Context, directory string, filename string) (float64, *log.Status) {
 	var result float64
-	probeData, status := GetProbeData(ctx, directory, filename)
+	probeData, status := getProbeData(ctx, directory, filename)
 	if status != nil {
 		return result, status
 	}
@@ -42,7 +42,7 @@ func GetAudioDuration(ctx context.Context, directory string, filename string) (f
 			return result, log.Error(ctx, 500, err, "Data conversion error in timestamp.GetAudioDuration")
 		}
 	} else {
-		result, status = ComputeDuration(ctx, directory, filename)
+		result, status = computeDuration(ctx, directory, filename)
 		if status != nil {
 			return result, status
 		}
@@ -50,9 +50,9 @@ func GetAudioDuration(ctx context.Context, directory string, filename string) (f
 	return result, nil
 }
 
-func GetAudioSize(ctx context.Context, directory string, filename string) (float64, *log.Status) {
+func getAudioSize(ctx context.Context, directory string, filename string) (float64, *log.Status) {
 	var result float64
-	probeData, status := GetProbeData(ctx, directory, filename)
+	probeData, status := getProbeData(ctx, directory, filename)
 	if status != nil {
 		return result, status
 	}
@@ -64,9 +64,9 @@ func GetAudioSize(ctx context.Context, directory string, filename string) (float
 	return result, nil
 }
 
-func GetAudioBitrate(ctx context.Context, directory string, filename string) (float64, *log.Status) {
+func getAudioBitrate(ctx context.Context, directory string, filename string) (float64, *log.Status) {
 	var result float64
-	probeData, status := GetProbeData(ctx, directory, filename)
+	probeData, status := getProbeData(ctx, directory, filename)
 	if status != nil {
 		return result, status
 	}
@@ -78,8 +78,8 @@ func GetAudioBitrate(ctx context.Context, directory string, filename string) (fl
 	return result, nil
 }
 
-func GetProbeData(ctx context.Context, directory string, filename string) (ProbeData, *log.Status) {
-	var result ProbeData
+func getProbeData(ctx context.Context, directory string, filename string) (probeData, *log.Status) {
+	var result probeData
 	filePath := filepath.Join(directory, filename)
 	data, err := ffmpeg.Probe(filePath)
 	if err != nil {

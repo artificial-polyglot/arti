@@ -18,10 +18,6 @@ import (
 	"github.com/artificial-polyglot/arti/utility/diff"
 )
 
-// RunFilters runs, in series, the filters that settings turn on, and keeps what each one did, for
-// WriteReport.  verses must have qa_align chars and ASR transcripts, as proofing_rpt.SelectCharData
-// and AddASRTranscript return them.
-
 // Results are the records of every filter run, and the verses before and after each one.
 type Results struct {
 	Settings    request.STTFilters
@@ -53,40 +49,44 @@ const (
 	stageMissingWords   = "Missing words"
 )
 
+// RunFilters runs, in series, the filters that settings turn on, and keeps what each one did, for
+// WriteReport.  verses must have qa_align chars and ASR transcripts, as proofing_rpt.SelectCharData
+// and AddASRTranscript return them.  It returns the filtered verses; the verses given are not
+// changed.
 func RunFilters(conn db.DBAdapter, verses []generic.Verse2, settings request.STTFilters) ([]generic.Verse2, Results, *log.Status) {
-	res := Results{Settings: settings, PairRate: DefaultPairRate, index: make(map[int64]int)}
+	res := Results{Settings: settings, PairRate: defaultPairRate, index: make(map[int64]int)}
 	for i, vs := range verses {
 		res.index[vs.ScriptId] = i
 	}
 	res.addStage(stageBefore, verses)
 	var status *log.Status
 	if settings.SpaceHyphen {
-		verses, res.SpaceHyphen = FilterSpaceHyphen(verses)
+		verses, res.SpaceHyphen = filterSpaceHyphen(verses)
 		res.addStage(stageSpaceHyphen, verses)
 	}
 	if settings.FABoundary {
-		verses, res.Boundaries, status = FilterAlignmentErrors(conn, verses)
+		verses, res.Boundaries, status = filterAlignmentErrors(conn, verses)
 		if status != nil {
 			return verses, res, status
 		}
 		res.addStage(stageBoundaries, verses)
 	}
 	if settings.CharPairs {
-		res.Pairs = FindCharPairs(verses, res.PairRate)
-		verses, res.CharPairs = FilterCharPairs(verses, res.PairRate)
+		res.Pairs = findCharPairs(verses, res.PairRate)
+		verses, res.CharPairs = filterCharPairs(verses, res.PairRate)
 		res.addStage(stageCharPairs, verses)
 	}
 	if settings.Hallucinations {
-		clips, status := SelectClips(conn)
+		clips, status := selectClips(conn)
 		if status != nil {
 			return verses, res, status
 		}
-		res.Stats = ComputeStats(verses, clips)
-		verses, res.Inserts = Filter(verses, clips, res.Stats)
+		res.Stats = computeStats(verses, clips)
+		verses, res.Inserts = filter(verses, clips, res.Stats)
 		res.addStage(stageHallucinations, verses)
 	}
 	if settings.MissingWords {
-		verses, res.Missing, status = FilterMissingWords(conn, verses)
+		verses, res.Missing, status = filterMissingWords(conn, verses)
 		if status != nil {
 			return verses, res, status
 		}
@@ -426,7 +426,7 @@ func (r *Results) charPairSection() section {
 		sec.Tables = append(sec.Tables, pairs)
 	}
 	rules := table{Title: "Rules", Headers: []string{"Rule", "Corrected"}, Open: true}
-	for _, rule := range []string{RuleDiacritic, RuleVowel, RuleIgnorable} {
+	for _, rule := range []string{ruleDiacritic, ruleVowel, ruleIgnorable} {
 		rules.Rows = append(rules.Rows, row{Cells: []cell{{Text: rule}, {Text: itoa(ruleCounts[rule]), Class: "num"}}})
 	}
 	sec.Tables = append(sec.Tables, rules)
@@ -446,10 +446,10 @@ func (r *Results) charPairSection() section {
 func (r *Results) hallucinationSection() section {
 	sec := section{Id: "hallucinations", Title: stageHallucinations,
 		Intro: "Each run of whole words that ASR wrote and the text does not have is removed, unless the audio has spare time for it: " +
-			"at least " + strconv.FormatFloat(NeedFraction*100, 'f', 0, 64) + " percent of the time the words need, near the words or in the whole verse."}
+			"at least " + strconv.FormatFloat(needFraction*100, 'f', 0, 64) + " percent of the time the words need, near the words or in the whole verse."}
 	sec.Notes = []string{"Reading speed " + strconv.FormatFloat(r.Stats.SecPerChar, 'f', 3, 64) + " s/char, word gap " +
 		fmtSec(r.Stats.WordGapSec) + ", normal spare time near a word " + fmtSec(r.Stats.NearLimitSec) +
-		" and in a verse " + fmtSec(r.Stats.VerseLimitSec) + " (the " + itoa(NormalPercentile) + "th percentile)."}
+		" and in a verse " + fmtSec(r.Stats.VerseLimitSec) + " (the " + itoa(normalPercentile) + "th percentile)."}
 	headers := []string{"Reference", "Words", "Need", "Near", "Verse", "Diff"}
 	removed := table{Title: "Removed", Headers: headers, Diff: true}
 	kept := table{Title: "Kept", Headers: headers, Diff: true}
@@ -475,7 +475,7 @@ func (r *Results) hallucinationSection() section {
 func (r *Results) missingSection() section {
 	sec := section{Id: "missing-words", Title: stageMissingWords,
 		Intro: "Each whole word of the text that is missing from the transcript is checked with the mms_align score of the base model.  " +
-			"It is confirmed missing from the audio when the score is below " + strconv.FormatFloat(MMSLimit, 'f', 2, 64) +
+			"It is confirmed missing from the audio when the score is below " + strconv.FormatFloat(mmsLimit, 'f', 2, 64) +
 			".  Otherwise the base model heard the word, and it is restored to the transcript as an ASR error.  " +
 			"The QA Score is shown for comparison only.  Numbers are not checked."}
 	headers := []string{"Reference", "Word", "QA Score", "MMS Score", "Diff"}

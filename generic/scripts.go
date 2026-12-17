@@ -2,7 +2,7 @@ package generic
 
 // Script and Word are the rows of the scripts and words tables.  They are defined here, not in db,
 // so that read/core can decode text into them without importing db, whose sqlite driver cannot be
-// built for the WASM validator (web-cloudflare/validate_wasm).  db.Script and db.Word are aliases.
+// built for the WASM validator (web-cloudflare/validate_wasm).  db.Script and db.word are aliases.
 
 type Script struct {
 	ScriptId      int

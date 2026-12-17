@@ -16,8 +16,8 @@ import (
 	"sort"
 )
 
-// SilInWord marks an intra-word gap: part of the character's real duration.
-const SilInWord = 3
+// silInWord marks an intra-word gap: part of the character's real duration.
+const silInWord = 3
 
 // FAChar mirrors your Char2, so filling it is a field-for-field copy.
 type FAChar struct {
@@ -38,7 +38,7 @@ func trueDur(c FAChar) float64 {
 	if d < 0 {
 		d = 0
 	}
-	if c.SilenceLong == SilInWord {
+	if c.SilenceLong == silInWord {
 		d += c.Silence
 	}
 	return d

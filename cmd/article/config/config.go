@@ -17,11 +17,11 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// EnvConfigDir names the configuration folder when --config-dir is not given.
-const EnvConfigDir = "ARTI_CONFIG_DIR"
+// envConfigDir names the configuration folder when --config-dir is not given.
+const envConfigDir = "ARTI_CONFIG_DIR"
 
-// SiblingDir is the configuration folder's name beside the arti checkout.
-const SiblingDir = "arti_config"
+// siblingDir is the configuration folder's name beside the arti checkout.
+const siblingDir = "arti_config"
 
 type Operator struct {
 	Docker     Docker         `yaml:"docker"`
@@ -135,15 +135,15 @@ func (c *Config) OperatorFile() string { return filepath.Join(c.Dir, "operator.y
 func FindDir(flagDir string) (string, error) {
 	dir, from := flagDir, "--config-dir"
 	if dir == "" {
-		dir, from = os.Getenv(EnvConfigDir), EnvConfigDir
+		dir, from = os.Getenv(envConfigDir), envConfigDir
 	}
 	if dir == "" {
 		out, err := exec.Command("git", "rev-parse", "--show-toplevel").Output()
 		if err != nil {
-			return "", errors.New("no configuration folder: give --config-dir or set " + EnvConfigDir +
-				", or run article inside the arti checkout, with " + SiblingDir + " beside it")
+			return "", errors.New("no configuration folder: give --config-dir or set " + envConfigDir +
+				", or run article inside the arti checkout, with " + siblingDir + " beside it")
 		}
-		dir = filepath.Join(filepath.Dir(strings.TrimSpace(string(out))), SiblingDir)
+		dir = filepath.Join(filepath.Dir(strings.TrimSpace(string(out))), siblingDir)
 		from = "beside the arti checkout"
 	}
 	info, err := os.Stat(filepath.Join(dir, "operator.yaml"))

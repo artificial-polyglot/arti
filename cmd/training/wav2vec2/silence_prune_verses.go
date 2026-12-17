@@ -9,7 +9,7 @@ import (
 	log "github.com/artificial-polyglot/arti/logger"
 )
 
-type SilenceVerseRec struct {
+type silenceVerseRec struct {
 	ScriptId    int64
 	BookId      string
 	ChapterNum  int
@@ -24,7 +24,7 @@ type SilenceVerseRec struct {
 	Silence     float64
 }
 
-func VerseSilencePruner(ctx context.Context, threshold int, conn db.DBAdapter) *log.Status {
+func verseSilencePruner(ctx context.Context, threshold int, conn db.DBAdapter) *log.Status {
 	_, err := conn.DB.Exec("DROP TABLE IF EXISTS pruned_silence")
 	if err != nil {
 		return log.Error(ctx, 500, err, "Error while dropping pruned silence.")
@@ -57,7 +57,7 @@ func VerseSilencePruner(ctx context.Context, threshold int, conn db.DBAdapter) *
 	return nil
 }
 
-func findSilence(ctx context.Context, threshold int, conn db.DBAdapter) []SilenceVerseRec {
+func findSilence(ctx context.Context, threshold int, conn db.DBAdapter) []silenceVerseRec {
 	silences := selectSilences(ctx, conn)
 	duplicateOnLastWord(silences)
 	silences = summarizeMaxByVerse(silences)
@@ -67,7 +67,7 @@ func findSilence(ctx context.Context, threshold int, conn db.DBAdapter) []Silenc
 	return silences[0:threshold]
 }
 
-func selectSilences(ctx context.Context, conn db.DBAdapter) []SilenceVerseRec {
+func selectSilences(ctx context.Context, conn db.DBAdapter) []silenceVerseRec {
 	var query = `SELECT w.script_id, s.book_id, s.chapter_num, s.verse_str, s.script_end_ts,
 		w.word_id, w.word_seq, w.word_begin_ts, w.word_end_ts
 		FROM scripts s JOIN words w ON s.script_id = w.script_id
@@ -78,9 +78,9 @@ func selectSilences(ctx context.Context, conn db.DBAdapter) []SilenceVerseRec {
 		os.Exit(1)
 	}
 	defer rows.Close()
-	var results []SilenceVerseRec
+	var results []silenceVerseRec
 	for rows.Next() {
-		var s SilenceVerseRec
+		var s silenceVerseRec
 		err = rows.Scan(&s.ScriptId, &s.BookId, &s.ChapterNum, &s.VerseStr, &s.ScriptEndTS,
 			&s.WordId, &s.WordSeq, &s.BeginTS, &s.EndTS)
 		if err != nil {
@@ -108,25 +108,25 @@ func selectSilences(ctx context.Context, conn db.DBAdapter) []SilenceVerseRec {
 	return results
 }
 
-func summarizeMaxByVerse(records []SilenceVerseRec) []SilenceVerseRec {
+func summarizeMaxByVerse(records []silenceVerseRec) []silenceVerseRec {
 	if len(records) == 0 {
 		return nil
 	}
-	maxSilenceMap := make(map[int64]*SilenceVerseRec)
+	maxSilenceMap := make(map[int64]*silenceVerseRec)
 	for i := range records {
 		rec := &records[i]
 		if existing, found := maxSilenceMap[rec.ScriptId]; !found || rec.Silence > existing.Silence {
 			maxSilenceMap[rec.ScriptId] = rec
 		}
 	}
-	result := make([]SilenceVerseRec, 0, len(maxSilenceMap))
+	result := make([]silenceVerseRec, 0, len(maxSilenceMap))
 	for _, rec := range maxSilenceMap {
 		result = append(result, *rec)
 	}
 	return result
 }
 
-func duplicateOnLastWord(records []SilenceVerseRec) {
+func duplicateOnLastWord(records []silenceVerseRec) {
 	for i := 0; i < len(records)-1; i++ {
 		if records[i].ScriptId != records[i+1].ScriptId {
 			records[i].LastWord = true

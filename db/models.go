@@ -26,7 +26,7 @@ type Ident struct {
 // Script and Word are defined in generic (see generic/scripts.go), so read/core can use them
 // without importing db.
 type Script = generic.Script
-type Word = generic.Word
+type word = generic.Word
 
 type Timestamp struct {
 	Id        int

@@ -24,7 +24,7 @@ func TestFilterSpaceHyphen(t *testing.T) {
 	}
 	for _, c := range cases {
 		verses := []generic.Verse2{textVerse(1, c.text, c.asr)}
-		result, changes := FilterSpaceHyphen(verses)
+		result, changes := filterSpaceHyphen(verses)
 		if result[0].ASRText != c.want {
 			t.Errorf("%s: got %q, want %q", c.name, result[0].ASRText, c.want)
 		}
@@ -39,7 +39,7 @@ func TestFilterSpaceHyphen(t *testing.T) {
 
 func TestFilterSpaceHyphenSkipsVersesWithoutWords(t *testing.T) {
 	verses := []generic.Verse2{{ScriptId: 1, ASRText: "soytanluwasa"}}
-	result, changes := FilterSpaceHyphen(verses)
+	result, changes := filterSpaceHyphen(verses)
 	if result[0].ASRText != "soytanluwasa" || len(changes) != 0 {
 		t.Errorf("a verse without words was changed: %q %v", result[0].ASRText, changes)
 	}

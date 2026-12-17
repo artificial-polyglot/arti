@@ -28,7 +28,7 @@ func DBPDirectory(ctx context.Context, bibleId string, fsType request.MediaType,
 		runs = append(runs, run{filesetId: ntFileset, tType: `NT`})
 	}
 	for _, r := range runs {
-		files, status = Directory(ctx, bibleId, fsType, r.filesetId, r.tType)
+		files, status = directory(ctx, bibleId, fsType, r.filesetId, r.tType)
 		if status != nil {
 			return results, status
 		}
@@ -37,7 +37,7 @@ func DBPDirectory(ctx context.Context, bibleId string, fsType request.MediaType,
 	return results, status
 }
 
-func Directory(ctx context.Context, bibleId string, fsType request.MediaType, filesetId string, tType string) ([]generic.InputFile, *log.Status) {
+func directory(ctx context.Context, bibleId string, fsType request.MediaType, filesetId string, tType string) ([]generic.InputFile, *log.Status) {
 	var status *log.Status
 	var directory string
 	var search string
@@ -57,7 +57,7 @@ func Directory(ctx context.Context, bibleId string, fsType request.MediaType, fi
 	}
 	//fmt.Println("search:", tType, search)
 	var files []generic.InputFile
-	files, status = Glob(ctx, search)
+	files, status = glob(ctx, search)
 	for i := range files {
 		files[i].BaseURL = "file://" + directory
 		files[i].MediaType = fsType

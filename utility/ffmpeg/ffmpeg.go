@@ -56,6 +56,8 @@ func ChopByTimestamp(ctx context.Context, tempDir string, inputFile string, time
 }
 
 // ChopOneSegment uses timestamps extract one segment from an audio file
+//
+// Deprecated: nothing in Arti uses this; it is kept for now and may be removed.
 func ChopOneSegment(ctx context.Context, tempDir string, inputFile string, beginTS float64, endTS float64) (string, *log.Status) {
 	var outputFile string
 	outputFile = filepath.Join(tempDir, fmt.Sprintf("%d.wav", time.Now().UnixNano()))
@@ -92,7 +94,7 @@ func ConvertMp3ToWav(ctx context.Context, tempDir string, inputFile string) (str
 	return outputPath, nil
 }
 
-func ComputeDuration(ctx context.Context, directory string, filename string) (float64, *log.Status) {
+func computeDuration(ctx context.Context, directory string, filename string) (float64, *log.Status) {
 	var result float64
 	filePath := filepath.Join(directory, filename)
 	ffMpegPath := `ffmpeg`
@@ -125,6 +127,8 @@ func ComputeDuration(ctx context.Context, directory string, filename string) (fl
 }
 
 // ConvertMp3toWav
+//
+// Deprecated: nothing in Arti uses this; it is kept for now and may be removed.
 func OldConvertMp3ToWav(ctx context.Context, tempDir string, filePath string) (string, *log.Status) {
 	// ffmpeg -i filename.mp3 -acodec pcm_s16le -ar 16000 output.wav
 	var outputPath string

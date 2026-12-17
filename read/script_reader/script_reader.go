@@ -42,7 +42,7 @@ func (r ScriptReader) ProcessFiles(files []generic.InputFile) *log.Status {
 
 func (r ScriptReader) Read(filePath string) *log.Status {
 	var status *log.Status
-	rows, err := ReadSheet(filePath)
+	rows, err := readSheet(filePath)
 	if err != nil {
 		return log.Error(r.ctx, 500, err, "Error reading rows from Excel file:", filePath)
 	}

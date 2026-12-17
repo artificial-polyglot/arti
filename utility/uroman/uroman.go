@@ -14,17 +14,17 @@ import (
 // https://github.com/isi-nlp/uroman/tree/master
 
 func EnsureUroman(conn db.DBAdapter, lang string) *log.Status {
-	hasUroman, status := CheckUroman(conn)
+	hasUroman, status := checkUroman(conn)
 	if status != nil {
 		return status
 	}
 	if !hasUroman {
-		status = UpdateUroman(conn, lang)
+		status = updateUroman(conn, lang)
 	}
 	return status
 }
 
-func CheckUroman(conn db.DBAdapter) (bool, *log.Status) {
+func checkUroman(conn db.DBAdapter) (bool, *log.Status) {
 	var result bool
 	textLen, status := conn.SelectScalarInt("SELECT sum(length(script_text)) FROM scripts")
 	if status != nil {
@@ -37,12 +37,12 @@ func CheckUroman(conn db.DBAdapter) (bool, *log.Status) {
 	return float64(uromanLen)*1.2 >= float64(textLen), status
 }
 
-func UpdateUroman(conn db.DBAdapter, lang string) *log.Status {
+func updateUroman(conn db.DBAdapter, lang string) *log.Status {
 	scripts, status := conn.SelectScripts()
 	if status != nil {
 		return status
 	}
-	scripts, status = SetUroman(conn.Ctx, scripts, lang)
+	scripts, status = setUroman(conn.Ctx, scripts, lang)
 	if status != nil {
 		return status
 	}
@@ -50,7 +50,7 @@ func UpdateUroman(conn db.DBAdapter, lang string) *log.Status {
 	return status
 }
 
-func SetUroman(ctx context.Context, linesIn []db.Script, lang string) ([]db.Script, *log.Status) {
+func setUroman(ctx context.Context, linesIn []db.Script, lang string) ([]db.Script, *log.Status) {
 	lines := linesIn
 	uroman, status := stdio_exec.NewStdioExec(ctx, os.Getenv(`FCBH_MMS_ADAPTER_PYTHON`), ScriptPath(), "-l", lang)
 	if status != nil {

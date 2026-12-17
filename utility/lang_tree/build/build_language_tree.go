@@ -15,7 +15,7 @@ import (
 //go:embed data/*.tab
 var embedFile embed.FS
 
-func BuildLanguageTree() {
+func buildLanguageTree() {
 	var numLanguages = 26879
 	languages := loadGlottoLanguoid()
 	languages = loadIso6393(languages)

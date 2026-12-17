@@ -44,10 +44,10 @@ compare:
 
 func TestMMSASRCompare(t *testing.T) {
 	courier.IsCourierTest = true
-	var tests []CtlTest
-	tests = append(tests, CtlTest{BibleId: "ENGWEB", Expected: 18, TextNtId: "ENGWEBN_ET-usx",
+	var tests []ctlTest
+	tests = append(tests, ctlTest{BibleId: "ENGWEB", Expected: 18, TextNtId: "ENGWEBN_ET-usx",
 		TextType: request.TextUSXEdit, AudioNTId: "ENGWEBN2DA", Language: "eng"})
-	//tests = append(tests, CtlTest{BibleId: "APFCMU", Expected: 16, TextNtId: "APFCMUN_ET-usx",
+	//tests = append(tests, ctlTest{BibleId: "APFCMU", Expected: 16, TextNtId: "APFCMUN_ET-usx",
 	//	AudioNTId: `APFCMUN1DA`, TextType: request.TextUSXEdit, Language: "apf"})
-	DirectTestUtility(mMSASRCompare, tests, t)
+	directTestUtility(mMSASRCompare, tests, t)
 }

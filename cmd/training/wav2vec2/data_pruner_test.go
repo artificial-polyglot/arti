@@ -15,7 +15,7 @@ func TestDataPruner(t *testing.T) {
 	log.SetOutput("stderr")
 	dbPath := filepath.Join(os.Getenv("HOME"), "Downloads", "arti-output_GaryNTest_N2TTS_arti_00011_database_N2TTS.db")
 	conn := db.NewDBAdapter(ctx, dbPath)
-	status := WordDataPruner(conn, 5)
+	status := wordDataPruner(conn, 5)
 	if status != nil {
 		t.Fatal(status)
 	}

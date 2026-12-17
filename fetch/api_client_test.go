@@ -10,7 +10,7 @@ import (
 func TestAPIClient(t *testing.T) {
 	ctx := context.Background()
 	url := "https://4.dbt.io/api/languages/apf?v=4"
-	content, status := HttpGet(ctx, url, "test")
+	content, status := httpGetStrict(ctx, url, "test")
 	if status != nil {
 		t.Fatal(status)
 	}

@@ -21,7 +21,7 @@ type USFMParser struct {
 	// transient variables
 	styleMap   map[string]USFMStyle
 	titleDesc  TitleDesc
-	stack      USFMStack
+	stack      usfmStack
 	bookId     string
 	chapterNum int
 	verseStr   string
@@ -80,7 +80,7 @@ func USFMDecodeBytes(ctx context.Context, content []byte, filename string, bookI
 // DecodeContent parses the content of a USFM file; filename is used only in error messages.
 func (p *USFMParser) DecodeContent(content []byte, filename string, bookId string) ([]generic.Script, TitleDesc, *log.Status) {
 	p.titleDesc = TitleDesc{}
-	p.stack = USFMStack{}
+	p.stack = usfmStack{}
 	p.bookId = bookId
 	p.chapterNum = 1
 	p.verseStr = "0"

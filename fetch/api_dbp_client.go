@@ -63,7 +63,7 @@ type BibleInfoType struct {
 	TextOTUSXFileset   FilesetType
 	TextNTUSXFileset   FilesetType
 }
-type BibleInfoRespType struct {
+type bibleInfoRespType struct {
 	Data BibleInfoType `json:"data"`
 }
 
@@ -71,7 +71,7 @@ func (d *APIDBPClient) BibleInfo() (BibleInfoType, *log.Status) {
 	var result BibleInfoType
 	var status *log.Status
 	var get = `https://4.dbt.io/api/bibles/` + d.bibleId + `?v=4`
-	var response BibleInfoRespType
+	var response bibleInfoRespType
 	body, status := httpGet(d.ctx, get, false, d.bibleId)
 	if status != nil {
 		return result, status

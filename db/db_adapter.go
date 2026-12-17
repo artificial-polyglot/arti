@@ -17,8 +17,8 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-// GetDBPath is not correct with user/project database names
-func GetDBPath(database string) string {
+// getDBPath is not correct with user/project database names
+func getDBPath(database string) string {
 	if database == `:memory:` || strings.Contains(database, `/`) {
 		return database
 	}
@@ -32,13 +32,14 @@ func GetDBPath(database string) string {
 
 // DestroyDatabase should only be used by testing
 func DestroyDatabase(database string) {
-	var databasePath = GetDBPath(database)
+	var databasePath = getDBPath(database)
 	_, err := os.Stat(databasePath)
 	if !os.IsNotExist(err) {
 		_ = os.Remove(databasePath)
 	}
 }
 
+// Deprecated: nothing in Arti uses this; it is kept for now and may be removed.
 func DatabaseExists(username string, project string) bool {
 	database := project + `.db`
 	baseDir := os.Getenv(`FCBH_DATASET_DB`)
@@ -103,7 +104,7 @@ func NewerDBAdapter(ctx context.Context, isNew bool, user string, project string
 
 // NewDBAdapter should be used for  :memory: and when the database parameter is a path.
 func NewDBAdapter(ctx context.Context, database string) DBAdapter {
-	var databasePath = GetDBPath(database)
+	var databasePath = getDBPath(database)
 	db, err := sql.Open("sqlite", databasePath)
 	if err != nil {
 		log.Fatal(ctx, err)
@@ -548,7 +549,7 @@ func (d *DBAdapter) InsertWordMFCCS(mfccs []MFCC) *log.Status {
 	return d.insertMFCCS(query, mfccs)
 }
 
-func (d *DBAdapter) InsertWords(records []Word) *log.Status {
+func (d *DBAdapter) InsertWords(records []word) *log.Status {
 	sql1 := `INSERT INTO words(script_id, word_seq, verse_num, ttype, word, word_punct) VALUES (?,?,?,?,?,?)`
 	tx, stmt := d.prepareDML(sql1)
 	defer d.closeDef(stmt, "InsertWords stmt")
@@ -939,8 +940,8 @@ func (d *DBAdapter) selectTimestamps(query string, bookId string, chapter int) (
 }
 
 // SelectWords is used by encode.FastText
-func (d *DBAdapter) SelectWords() ([]Word, *log.Status) {
-	var results []Word
+func (d *DBAdapter) SelectWords() ([]word, *log.Status) {
+	var results []word
 	var query = `SELECT word_id, ttype, word FROM words ORDER BY word_id`
 	rows, err := d.DB.Query(query)
 	if err != nil {
@@ -948,7 +949,7 @@ func (d *DBAdapter) SelectWords() ([]Word, *log.Status) {
 	}
 	defer d.closeDef(rows, "SelectWords stmt")
 	for rows.Next() {
-		var rec Word
+		var rec word
 		err := rows.Scan(&rec.WordId, &rec.TType, &rec.Word)
 		if err != nil {
 			return results, log.Error(d.Ctx, 500, err, "Error during Select Words.")
@@ -963,8 +964,8 @@ func (d *DBAdapter) SelectWords() ([]Word, *log.Status) {
 }
 
 // SelectWordsByBookChapter is used by Aeneas and mms_fa
-func (d *DBAdapter) SelectWordsByBookChapter(bookId string, chapter int) ([]Word, *log.Status) {
-	var results []Word
+func (d *DBAdapter) SelectWordsByBookChapter(bookId string, chapter int) ([]word, *log.Status) {
+	var results []word
 	var query = `SELECT s.verse_str, w.script_id, w.word_id, w.word_seq, w.word
 		FROM words w JOIN scripts s ON w.script_id = s.script_id
 		WHERE w.ttype = 'W' AND s.book_id = ? AND s.chapter_num = ? ORDER BY w.word_id`
@@ -974,7 +975,7 @@ func (d *DBAdapter) SelectWordsByBookChapter(bookId string, chapter int) ([]Word
 	}
 	defer d.closeDef(rows, "SelectWordsByBookChapter stmt")
 	for rows.Next() {
-		var rec Word
+		var rec word
 		err = rows.Scan(&rec.VerseStr, &rec.ScriptId, &rec.WordId, &rec.WordSeq, &rec.Word)
 		if err != nil {
 			return results, log.Error(d.Ctx, 500, err, "Error during Select Words By Book Chapter.")
@@ -1141,7 +1142,7 @@ func (d *DBAdapter) UpdateWordFATimestamps(audio []Audio) *log.Status {
 	return nil
 }
 
-func (d *DBAdapter) UpdateWordEncodings(words []Word) *log.Status {
+func (d *DBAdapter) UpdateWordEncodings(words []word) *log.Status {
 	query := `UPDATE words SET word_enc = ? WHERE word_id = ?`
 	tx, stmt := d.prepareDML(query)
 	defer d.closeDef(stmt, "UpdateWordEncodings stmt")

@@ -29,8 +29,8 @@ import (
 // often joins the moved letters to the next word.  Run this filter before FilterHallucinations, so
 // that moved words are not judged as inserts.
 
-const MinMoveLetters = 2   // a single letter can match by chance, and is not moved
-const MinAnchorLetters = 3 // an equal run of the diff with fewer letters does not end a verse's edge
+const minMoveLetters = 2   // a single letter can match by chance, and is not moved
+const minAnchorLetters = 3 // an equal run of the diff with fewer letters does not end a verse's edge
 
 // BoundaryError is one correction between a verse and the next verse in the same audio file.
 type BoundaryError struct {
@@ -44,6 +44,8 @@ type BoundaryError struct {
 	NewBoundaryTS float64
 }
 
+// Reason returns the text that was moved, between which verses, and how the boundary moved. It
+// is written as one line, for logs and tests.
 func (b BoundaryError) Reason() string {
 	ts := func(f float64) string { return strconv.FormatFloat(f, 'f', 2, 64) }
 	if b.Later {
@@ -54,20 +56,20 @@ func (b BoundaryError) Reason() string {
 		refString(b.NextLineRef) + ", boundary " + ts(b.OldBoundaryTS) + " -> " + ts(b.NewBoundaryTS)
 }
 
-// FilterAlignmentErrors returns a copy of verses with the ASR text, play times and char times of
+// filterAlignmentErrors returns a copy of verses with the ASR text, play times and char times of
 // each boundary error corrected, and every correction made.  verses must have qa_align word times
 // and ASR transcripts, as proofing_rpt.SelectCharData and AddASRTranscript return them.
-func FilterAlignmentErrors(conn db.DBAdapter, verses []generic.Verse2) ([]generic.Verse2, []BoundaryError, *log.Status) {
-	next, status := SelectNextScripts(conn)
+func filterAlignmentErrors(conn db.DBAdapter, verses []generic.Verse2) ([]generic.Verse2, []BoundaryError, *log.Status) {
+	next, status := selectNextScripts(conn)
 	if status != nil {
 		return verses, nil, status
 	}
-	result, errors := FixBoundaries(verses, next, readingSpeed(verses))
+	result, errors := fixBoundaries(verses, next, readingSpeed(verses))
 	return result, errors, nil
 }
 
-// SelectNextScripts returns, for each script, the script that follows it in the same audio file.
-func SelectNextScripts(conn db.DBAdapter) (map[int64]int64, *log.Status) {
+// selectNextScripts returns, for each script, the script that follows it in the same audio file.
+func selectNextScripts(conn db.DBAdapter) (map[int64]int64, *log.Status) {
 	next := make(map[int64]int64)
 	query := `SELECT script_id, audio_file FROM scripts ORDER BY audio_file, script_begin_ts, script_id`
 	rows, err := conn.DB.Query(query)
@@ -96,9 +98,9 @@ func SelectNextScripts(conn db.DBAdapter) (map[int64]int64, *log.Status) {
 	return next, nil
 }
 
-// FixBoundaries corrects each pair of verses that follow each other in verses and in their audio
+// fixBoundaries corrects each pair of verses that follow each other in verses and in their audio
 // file.  secPerChar is the reading speed, used to estimate the time of the moved letters.
-func FixBoundaries(verses []generic.Verse2, next map[int64]int64, secPerChar float64) ([]generic.Verse2, []BoundaryError) {
+func fixBoundaries(verses []generic.Verse2, next map[int64]int64, secPerChar float64) ([]generic.Verse2, []BoundaryError) {
 	result := slices.Clone(verses)
 	var errors []BoundaryError
 	for i := 0; i+1 < len(result); i++ {
@@ -114,7 +116,7 @@ func FixBoundaries(verses []generic.Verse2, next map[int64]int64, secPerChar flo
 		later := overlap(letters(vsTail.ref), letters(nxHead.asr))
 		earlier := overlap(letters(vsTail.asr), letters(nxHead.ref))
 		k := max(later, earlier)
-		if k < MinMoveLetters {
+		if k < minMoveLetters {
 			continue
 		}
 		be := BoundaryError{ScriptId: vs.ScriptId, LineRef: vs.LineRef, NextScriptId: nx.ScriptId,
@@ -148,7 +150,7 @@ func FixBoundaries(verses []generic.Verse2, next map[int64]int64, secPerChar flo
 }
 
 // edge is the text at the start or end of a verse, up to the first equal run of the diff with at
-// least MinAnchorLetters: ref holds the text's side of it, and asr the transcript's.  lead holds
+// least minAnchorLetters: ref holds the text's side of it, and asr the transcript's.  lead holds
 // the anchor's spaces next to the edge.
 type edge struct {
 	ref  []rune
@@ -160,7 +162,7 @@ func edges(ref string, asr string) (head edge, tail edge, ok bool) {
 	diffs := diff.DiffMatchPatch(ref, asr)
 	first, last := -1, -1
 	for i, df := range diffs {
-		if df.Type == diffmatchpatch.DiffEqual && len(letters([]rune(df.Text))) >= MinAnchorLetters {
+		if df.Type == diffmatchpatch.DiffEqual && len(letters([]rune(df.Text))) >= minAnchorLetters {
 			if first < 0 {
 				first = i
 			}

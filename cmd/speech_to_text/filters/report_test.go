@@ -14,15 +14,15 @@ import (
 func TestWriteReport(t *testing.T) {
 	verses := append(pairDataset(), textVerse(6, "ok soytan luwasa", "ok soytanluwasa"))
 	settings := request.STTFilters{SpaceHyphen: true, CharPairs: true}
-	res := Results{Settings: settings, PairRate: DefaultPairRate, index: make(map[int64]int)}
+	res := Results{Settings: settings, PairRate: defaultPairRate, index: make(map[int64]int)}
 	for i, vs := range verses {
 		res.index[vs.ScriptId] = i
 	}
 	res.addStage(stageBefore, verses)
-	verses, res.SpaceHyphen = FilterSpaceHyphen(verses)
+	verses, res.SpaceHyphen = filterSpaceHyphen(verses)
 	res.addStage(stageSpaceHyphen, verses)
-	res.Pairs = FindCharPairs(verses, res.PairRate)
-	_, res.CharPairs = FilterCharPairs(verses, res.PairRate)
+	res.Pairs = findCharPairs(verses, res.PairRate)
+	_, res.CharPairs = filterCharPairs(verses, res.PairRate)
 	res.addStage(stageCharPairs, verses)
 
 	dir := t.TempDir()

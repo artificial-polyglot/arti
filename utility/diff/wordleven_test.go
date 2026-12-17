@@ -113,7 +113,7 @@ func TestWordLevenshtein(t *testing.T) {
 				t.Fatalf("reconstruction failed: ref=%v asr=%v", gotRef, gotHyp)
 			}
 			// Invariant 2: op count == independent word edit distance (optimal).
-			c := CountWords(got)
+			c := countWords(got)
 			if edits := c.Substitutions + c.Deletions + c.Insertions; edits != wordDistance(tt.ref, tt.asr) {
 				t.Fatalf("op count %d != word distance %d\n got: %v", edits, wordDistance(tt.ref, tt.asr), got)
 			}
@@ -126,7 +126,7 @@ func TestWordLevenshtein(t *testing.T) {
 
 func TestWER(t *testing.T) {
 	// ref has 4 words; quick->fast is one substitution => WER = 1/4 = 0.25.
-	c := CountWords(WordLevenshtein("the quick brown fox", "the fast brown fox"))
+	c := countWords(WordLevenshtein("the quick brown fox", "the fast brown fox"))
 	if c.Substitutions != 1 || c.Deletions != 0 || c.Insertions != 0 || c.RefLen != 4 {
 		t.Fatalf("counts = %+v", c)
 	}
@@ -135,7 +135,7 @@ func TestWER(t *testing.T) {
 	}
 
 	// Fully wrong 3-word verse: 3 subs over 3 ref words => WER = 1.0.
-	c2 := CountWords(WordLevenshtein("the cat sat", "a dog ran"))
+	c2 := countWords(WordLevenshtein("the cat sat", "a dog ran"))
 	if math.Abs(c2.ErrorRate()-1.0) > 1e-9 {
 		t.Fatalf("WER = %v, want 1.0", c2.ErrorRate())
 	}

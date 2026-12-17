@@ -47,7 +47,7 @@ func (l LongRunNotify) SendEmail() {
 	msg := "username: " + l.request.Username + "\n" +
 		"dataset_name: " + l.request.DatasetName + "\n" +
 		"Has been running for " + strconv.FormatFloat(l.EstimateMin, 'f', 1, 64) + " minutes."
-	_ = GoMailSendMail(l.ctx, recipients, "Arti: Long Running Job", msg, nil)
+	_ = goMailSendMail(l.ctx, recipients, "Arti: Long Running Job", msg, nil)
 }
 
 func (l LongRunNotify) isVesselJob(addresses []string) bool {

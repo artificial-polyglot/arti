@@ -30,17 +30,17 @@ func (b *Courier) Notification(req request.Request, status *log.Status, duration
 			attachments = append(attachments, b.logFile)
 		}
 		if len(emailRecip) > 0 {
-			_ = GoMailSendMail(b.ctx, emailRecip, subject, message, attachments)
+			_ = goMailSendMail(b.ctx, emailRecip, subject, message, attachments)
 		}
 		if len(ntfyTopics) > 0 {
 			for _, fy := range ntfyTopics {
-				_ = SendNtfy(b.ctx, fy, status == nil, message, subject, "", "")
+				_ = sendNtfy(b.ctx, fy, status == nil, message, subject, "", "")
 			}
 		}
 		if len(sqsURLS) > 0 {
 			jsonMessage := b.jsonMsg(duration, status == nil)
 			for _, queueURL := range sqsURLS {
-				_, status = SQSEnqueue(b.ctx, queueURL, jsonMessage)
+				_, status = sqsEnqueue(b.ctx, queueURL, jsonMessage)
 				if status != nil {
 					return status
 				}
@@ -76,7 +76,7 @@ func (b *Courier) successMsg(duration time.Duration) string {
 	return strings.Join(message, "\n\n")
 }
 
-type CompletionMsg struct {
+type completionMsg struct {
 	DatasetName string `yaml:"dataset_name"`
 	Success     bool   `yaml:"success"`
 	Completion  string `yaml:"completion"`
@@ -85,8 +85,8 @@ type CompletionMsg struct {
 	Object      string `yaml:"object"`
 }
 
-func (b *Courier) jsonMsg(duration time.Duration, success bool) CompletionMsg {
-	var msg CompletionMsg
+func (b *Courier) jsonMsg(duration time.Duration, success bool) completionMsg {
+	var msg completionMsg
 	msg.DatasetName = b.dataset
 	msg.Success = success
 	denver, err := time.LoadLocation("America/Denver")

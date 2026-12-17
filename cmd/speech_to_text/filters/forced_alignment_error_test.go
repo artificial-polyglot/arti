@@ -38,7 +38,7 @@ func TestFixBoundariesN1SKNSEC(t *testing.T) {
 		before[i] = vs.ASRText
 	}
 	firstChar := fx.Verses[3].Words[0].Chars[0]
-	result, errors := FixBoundaries(fx.Verses, fx.Next, fx.SecPerChar)
+	result, errors := fixBoundaries(fx.Verses, fx.Next, fx.SecPerChar)
 	if len(errors) != 2 {
 		t.Fatalf("expected 2 boundary errors, got %d: %v", len(errors), errors)
 	}
@@ -132,7 +132,7 @@ func TestFixBoundariesSynthetic(t *testing.T) {
 	}
 	for _, c := range cases {
 		verses := pair(c.text1, c.asr1, c.text2, c.asr2)
-		result, errors := FixBoundaries(verses, next, 0.1)
+		result, errors := fixBoundaries(verses, next, 0.1)
 		if result[0].ASRText != c.want1 || result[1].ASRText != c.want2 {
 			t.Errorf("%s: got %q | %q", c.name, result[0].ASRText, result[1].ASRText)
 		}
@@ -162,7 +162,7 @@ func TestFixBoundariesSynthetic(t *testing.T) {
 func TestFixBoundariesNotNeighbours(t *testing.T) {
 	verses := pair("aaaa bbbb cccc", "aaaa bbbb", "dddd eeee", "cccc dddd eeee")
 	for _, next := range []map[int64]int64{{}, {1: 3}} {
-		result, errors := FixBoundaries(verses, next, 0.1)
+		result, errors := fixBoundaries(verses, next, 0.1)
 		if len(errors) != 0 || result[1].ASRText != "cccc dddd eeee" {
 			t.Errorf("verses that are not neighbours were corrected: %v", errors)
 		}

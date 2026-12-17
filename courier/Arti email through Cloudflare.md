@@ -37,7 +37,7 @@ A Cloudflare API token used for SMTP can send from every domain onboarded in the
 
 ## Required code change: SMTP username
 
-`GoMailSendMail` currently calls
+`goMailSendMail` currently calls
 
 ```go
 d := gomail.NewDialer(smtpHost, smtpPort, senderEmail, password)
@@ -71,7 +71,7 @@ Also add `SMTP_USERNAME` to the secrets table in `README_SETUP.md`.
 
 ## Attachments and output delivery
 
-`GoMailSendMail` zips the output files and attaches the zip only when it is under 2 MB. Larger outputs are dropped silently, and the success message lists only bucket and key names for `.html` files. Consider adding presigned R2 links for the output files (in `arti-output`) to `successMsg`, so recipients can reach reports of any size. This also keeps messages small, which helps sending reputation.
+`goMailSendMail` zips the output files and attaches the zip only when it is under 2 MB. Larger outputs are dropped silently, and the success message lists only bucket and key names for `.html` files. Consider adding presigned R2 links for the output files (in `arti-output`) to `successMsg`, so recipients can reach reports of any size. This also keeps messages small, which helps sending reputation.
 
 ## References
 

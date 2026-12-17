@@ -2,28 +2,28 @@ package search
 
 // https://reintech.io/blog/breadth-first-search-algorithm-in-go
 
-type LanguageNode struct {
+type languageNode struct {
 	Lang  *Language
 	Depth int
 }
 
-type LanguageQueue struct {
-	items []*LanguageNode
+type languageQueue struct {
+	items []*languageNode
 }
 
-func (q *LanguageQueue) IsEmpty() bool {
+func (q *languageQueue) IsEmpty() bool {
 	return len(q.items) == 0
 }
 
-func (q *LanguageQueue) Size() int {
+func (q *languageQueue) Size() int {
 	return len(q.items)
 }
 
-func (q *LanguageQueue) Enqueue(lang *Language, depth int) {
-	q.items = append(q.items, &LanguageNode{Lang: lang, Depth: depth})
+func (q *languageQueue) Enqueue(lang *Language, depth int) {
+	q.items = append(q.items, &languageNode{Lang: lang, Depth: depth})
 }
 
-func (q *LanguageQueue) Dequeue() *LanguageNode {
+func (q *languageQueue) Dequeue() *languageNode {
 	if q.IsEmpty() {
 		return nil
 	} else {

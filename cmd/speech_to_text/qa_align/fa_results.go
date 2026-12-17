@@ -11,13 +11,13 @@ import (
 	"golang.org/x/text/unicode/norm"
 )
 
-// CharResult holds the per-character forced alignment output from Python.
-type QAAlignResult struct {
+// charResult holds the per-character forced alignment output from Python.
+type qaAlignResult struct {
 	Transcript      string       `json:"transcript"`
-	TranscriptChars []CharResult `json:"transcript_chars"` // the transcript's chars, with the frames greedy decoding took them from
-	Alignment       []CharResult `json:"alignment"`
+	TranscriptChars []charResult `json:"transcript_chars"` // the transcript's chars, with the frames greedy decoding took them from
+	Alignment       []charResult `json:"alignment"`
 }
-type CharResult struct {
+type charResult struct {
 	Char  string  `json:"char"`
 	Start float64 `json:"start"`
 	End   float64 `json:"end"`
@@ -34,7 +34,7 @@ type wordRecord struct {
 // the reference words via sequence alignment, and inserts rows into chars_qa_align, words_qa_align
 // and scripts_qa_align.  The char times in alignResult are relative to request.BeginTS, the start
 // of the verse's audio.
-func processAlignResult(conn db.DBAdapter, request FARequest, alignResult QAAlignResult) *log.Status {
+func processAlignResult(conn db.DBAdapter, request faRequest, alignResult qaAlignResult) *log.Status {
 	words, status := selectWords(conn, request.ScriptId)
 	if status != nil {
 		return status
@@ -92,7 +92,7 @@ func processAlignResult(conn db.DBAdapter, request FARequest, alignResult QAAlig
 // spaces included, in order.  The chars are the model's tokens before the transcript is made NFC,
 // so they join to scripts_qa_align.transcript once the joined string is made NFC.  Their times are
 // made chapter times, as chars_qa_align's are, and their scores probabilities.
-func insertTranscriptChars(conn db.DBAdapter, scriptId int64, verseBeginTS float64, chars []CharResult) *log.Status {
+func insertTranscriptChars(conn db.DBAdapter, scriptId int64, verseBeginTS float64, chars []charResult) *log.Status {
 	if len(chars) == 0 {
 		return nil
 	}
@@ -116,9 +116,9 @@ func insertTranscriptChars(conn db.DBAdapter, scriptId int64, verseBeginTS float
 // sequence alignment and returns one []sa.TimedChar per word. Spaces are stripped
 // from the ASR stream before alignment. Reference chars with no ASR match
 // (deletions) get interpolated timestamps and Error = 1.0.
-func alignToWords(asrChars []CharResult, words []wordRecord, verseBeginTS float64) [][]sa.TimedChar {
+func alignToWords(asrChars []charResult, words []wordRecord, verseBeginTS float64) [][]sa.TimedChar {
 	// Strip spaces — word boundaries come from the reference, not ASR.
-	var queryChars []CharResult
+	var queryChars []charResult
 	for _, c := range asrChars {
 		if c.Char != "|" {
 			c.Start += verseBeginTS

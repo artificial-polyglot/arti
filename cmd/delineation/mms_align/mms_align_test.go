@@ -86,7 +86,7 @@ func TestMMSFA_processPyOutput(t *testing.T) {
 	//file.Filename = "B01___22_Matthew_____ENGWEBN2DA.mp3" // I think it doesn't matter
 	//file.Filename = "TestFile.mp3"
 	file.Filename = "B17___01_Titus_______ENGWEBN2DA.mp3"
-	var wordList []Word
+	var wordList []word
 	_, wordList, status = fa.prepareText(file.BookId, file.Chapter)
 	if status != nil {
 		t.Fatal(status)

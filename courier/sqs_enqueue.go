@@ -5,14 +5,14 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	log "github.com/artificial-polyglot/arti/logger"
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/service/sqs"
-	log "github.com/artificial-polyglot/arti/logger"
 	"strings"
 )
 
-func SQSEnqueue(ctx context.Context, queueURL string, data any) (string, *log.Status) {
+func sqsEnqueue(ctx context.Context, queueURL string, data any) (string, *log.Status) {
 	jsonData, err := json.Marshal(data)
 	if err != nil {
 		return "", log.Error(ctx, 500, err, "Error Marshalling SQS Message")

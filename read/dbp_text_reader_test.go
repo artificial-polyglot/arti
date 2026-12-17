@@ -42,7 +42,7 @@ func TestDBPTextReader1(t *testing.T) {
 	db1.Close()
 }
 
-type TempRec struct {
+type tempRec struct {
 	BookId     string `json:"book_id"`
 	BookSeq    int
 	ChapterNum int    `json:"chapter"`
@@ -50,8 +50,8 @@ type TempRec struct {
 	VerseEnd   int    `json:"verse_end"`
 	Text       string `json:"verse_text"`
 }
-type TempResp struct {
-	Data []TempRec `json:"data"`
+type tempResp struct {
+	Data []tempRec `json:"data"`
 }
 
 func TempTestTempLoadLaobible(t *testing.T) {
@@ -63,9 +63,9 @@ func TempTestTempLoadLaobible(t *testing.T) {
 		t.Fatal(status)
 	}
 	var err error
-	var result TempResp
+	var result tempResp
 	for _, vs := range verses {
-		var rec TempRec
+		var rec tempRec
 		rec.BookId = vs.BookId
 		rec.ChapterNum = vs.ChapterNum
 		//parts := strings.Split(vs.VerseStr, "-")

@@ -31,8 +31,8 @@ import (
 // The window the chapter's audio is cut into, and how much of each side of it overlaps its
 // neighbour.  20 s also keeps each window inside what the Mac's MPS can run.
 const (
-	WindowSec = 20.0
-	StrideSec = 2.0
+	windowSec = 20.0
+	strideSec = 2.0
 )
 
 // alignRequest is a line to chapter_align.py, and alignResult its answer.  Times are chapter times.
@@ -122,7 +122,7 @@ func (c *ChapterAlign) processFile(file generic.InputFile) *log.Status {
 	if status != nil {
 		return status
 	}
-	req := alignRequest{Audio: wavFile, Window: WindowSec, Stride: StrideSec}
+	req := alignRequest{Audio: wavFile, Window: windowSec, Stride: strideSec}
 	for _, v := range verses {
 		req.Verses = append(req.Verses, v.text)
 	}

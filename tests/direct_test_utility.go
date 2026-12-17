@@ -10,7 +10,7 @@ import (
 	"testing"
 )
 
-type CtlTest struct {
+type ctlTest struct {
 	BibleId   string
 	Name      string
 	TextNtId  string
@@ -20,7 +20,7 @@ type CtlTest struct {
 	Expected  int
 }
 
-func DirectTestUtility(requestYaml string, tests []CtlTest, t *testing.T) {
+func directTestUtility(requestYaml string, tests []ctlTest, t *testing.T) {
 	ctx := context.Background()
 	for _, tst := range tests {
 		var req = strings.Replace(requestYaml, `{bibleId}`, tst.BibleId, 3)
@@ -35,7 +35,7 @@ func DirectTestUtility(requestYaml string, tests []CtlTest, t *testing.T) {
 		}
 		filename := output.FilePaths[0]
 		fmt.Println(filename)
-		numLines := NumFileLines(filename, t)
+		numLines := numFileLines(filename, t)
 		if numLines != tst.Expected {
 			t.Error(`Expected `, tst.Expected, `records, got`, numLines)
 		}

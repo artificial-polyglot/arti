@@ -20,15 +20,15 @@ Error will log a message an return, but it is expected that the transaction will
 Warn, Info, and Debug log messages and continue.
 */
 
-type LogLevel int
+type level int
 
 const (
-	LOGWARN LogLevel = iota + 3
-	LOGINFO
-	LOGDEBUG
+	logwarn level = iota + 3
+	loginfo
+	logdebug
 )
 
-var logLevel LogLevel = LOGDEBUG
+var logLevel level = logdebug
 var dumpSkipLines = 3 // number of dump lines to skip
 
 var panicLog *log.Logger
@@ -43,9 +43,9 @@ func init() {
 	setFile(os.Stderr)
 	logLevel := os.Getenv("FCBH_DATASET_LOG_LEVEL")
 	if logLevel != `` {
-		SetLevel(logLevel)
+		setLevel(logLevel)
 	} else {
-		SetLevel(`INFO`)
+		setLevel(`INFO`)
 	}
 	logFile := os.Getenv("FCBH_DATASET_LOG_FILE")
 	if logFile != `` {
@@ -85,18 +85,19 @@ func setFile(file *os.File) {
 	debugLog = log.New(file, "DEBUG ", log.Ldate|log.Ltime|log.Lmicroseconds)
 }
 
-// SetLevel set an error reporting level. The logger will process messages of this level and higher.
-func SetLevel(level string) {
+// setLevel set an error reporting level. The logger will process messages of this level and higher.
+func setLevel(level string) {
 	switch strings.ToLower(level) {
 	case "debug":
-		logLevel = LOGDEBUG
+		logLevel = logdebug
 	case "info":
-		logLevel = LOGINFO
+		logLevel = loginfo
 	case "warn":
-		logLevel = LOGWARN
+		logLevel = logwarn
 	}
 }
 
+// Deprecated: nothing in Arti uses this; it is kept for now and may be removed.
 func SetDumpSkipLines(lines int) {
 	dumpSkipLines = lines
 }
@@ -185,7 +186,7 @@ func errorImpl(ctx context.Context, http int, err string, param ...any) *Status 
 
 // Warn will log the message with Println and then continue
 func Warn(ctx context.Context, param ...any) {
-	if logLevel >= LOGWARN {
+	if logLevel >= logwarn {
 		if logToFile {
 			_, _ = fmt.Fprintln(os.Stderr, param...)
 		}
@@ -196,7 +197,7 @@ func Warn(ctx context.Context, param ...any) {
 
 // Info will log the message with Println and then continue
 func Info(ctx context.Context, param ...any) {
-	if logLevel >= LOGINFO {
+	if logLevel >= loginfo {
 		if logToFile {
 			_, _ = fmt.Fprintln(os.Stderr, param...)
 		}
@@ -206,7 +207,7 @@ func Info(ctx context.Context, param ...any) {
 
 // Debug will log the message with Println and then continue
 func Debug(ctx context.Context, param ...any) {
-	if logLevel >= LOGDEBUG {
+	if logLevel >= logdebug {
 		// For info on each, see: https://golang.org/pkg/runtime/#MemStats
 		var m runtime.MemStats
 		runtime.ReadMemStats(&m)

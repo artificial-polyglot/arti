@@ -11,14 +11,14 @@ import (
 func FileInput(ctx context.Context, path string) ([]generic.InputFile, *log.Status) {
 	var files []generic.InputFile
 	var status *log.Status
-	files, status = Glob(ctx, path)
+	files, status = glob(ctx, path)
 	for i := range files {
 		files[i].BaseURL = "file://" + files[i].Directory
 	}
 	return files, status
 }
 
-func Glob(ctx context.Context, search string) ([]generic.InputFile, *log.Status) {
+func glob(ctx context.Context, search string) ([]generic.InputFile, *log.Status) {
 	var results []generic.InputFile
 	if search != `` {
 		files, err := filepath.Glob(search)

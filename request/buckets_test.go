@@ -32,7 +32,7 @@ func TestResolveBucket(t *testing.T) {
 		{path: "s3:///x", err: "must start with s3://Input/"},
 	}
 	for _, c := range cases {
-		got, err := ResolveBucket(c.path, jobBuckets, c.keepWords)
+		got, err := resolveBucket(c.path, jobBuckets, c.keepWords)
 		if c.err != "" {
 			if err == nil || !strings.Contains(err.Error(), c.err) {
 				t.Errorf("%s: error %v, want %q", c.path, err, c.err)

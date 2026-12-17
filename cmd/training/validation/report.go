@@ -68,14 +68,14 @@ func generateReport(ctx context.Context, datasetName string, unit string, before
 		Dataset:   datasetName,
 		Unit:      unit,
 		Generated: time.Now().Format("Jan 2, 2006 3:04 pm MST"),
-		Cutoff:    CompareRptCutoff,
+		Cutoff:    compareRptCutoff,
 		Total:     len(knownErrors),
 		Filtered:  after != nil,
 		Filters:   strings.Join(filterNames, ", "),
 		Training:  training,
 	}
 	rate := func(c diff.Counts) string { return strconv.FormatFloat(c.ErrorRate(), 'f', 4, 64) }
-	for _, reas := range []PruneSource{NotPruned, FAScore, Silence, Both} {
+	for _, reas := range []pruneSource{notPruned, faScore, silence, both} {
 		cnt := before.charCnt[reas]
 		row := summaryRow{Status: reas.String(), Verses: before.sampleCnt[reas], Chars: cnt.RefLen, CER: rate(cnt)}
 		if after != nil {
@@ -94,7 +94,7 @@ func generateReport(ctx context.Context, datasetName string, unit string, before
 	}
 	for _, kn := range knownErrors {
 		row := knownRow{Reference: kn.reference, Found: kn.found, Largest: kn.largestDiff}
-		row.Missed = kn.largestDiff <= CompareRptCutoff
+		row.Missed = kn.largestDiff <= compareRptCutoff
 		if row.Missed {
 			data.Missed++
 		}

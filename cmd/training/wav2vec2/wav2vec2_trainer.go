@@ -100,33 +100,33 @@ func (t *Wav2Vec2Trainer) Train(files []generic.InputFile) *log.Status {
 		}
 	}
 	if t.args.SampleType == "word" {
-		status := WordSilencePruner(t.ctx, t.conn, stdDevOverMeanPruneSilence)
+		status := wordSilencePruner(t.ctx, t.conn, stdDevOverMeanPruneSilence)
 		if status != nil {
 			return status
 		}
-		status = WordDataPruner(t.conn, t.args.FAPrunePct)
+		status = wordDataPruner(t.conn, t.args.FAPrunePct)
 		if status != nil {
 			return status
 		}
 	} else if t.args.SampleType == "verse" {
-		status := VerseSilencePruner(t.ctx, numVerses2SilencePrune, t.conn)
+		status := verseSilencePruner(t.ctx, numVerses2SilencePrune, t.conn)
 		if status != nil {
 			return status
 		}
-		status = VerseDataPruner(t.conn, t.args.FAPrunePct)
+		status = verseDataPruner(t.conn, t.args.FAPrunePct)
 		if status != nil {
 			return status
 		}
 	} else if t.args.SampleType == "phrase" {
-		status := PreparePhrases(t.conn)
+		status := preparePhrases(t.conn)
 		if status != nil {
 			return status
 		}
-		status = PhraseSilencePruner(t.conn, numPhrases2SilencePrune)
+		status = phraseSilencePruner(t.conn, numPhrases2SilencePrune)
 		if status != nil {
 			return status
 		}
-		status = PhraseDataPruner(t.conn, t.args.FAPrunePct)
+		status = phraseDataPruner(t.conn, t.args.FAPrunePct)
 		if status != nil {
 			return status
 		}
