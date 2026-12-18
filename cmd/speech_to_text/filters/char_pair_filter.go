@@ -22,28 +22,28 @@ import (
 //   - diacritics: a letter written with or without a diacritic, such as é for e, or ড় for ড (the
 //     nukta).  Two chars are the same letter when Unicode decomposes them (NFD) to the same base
 //     and diacritics only.  An inserted or deleted diacritic is also undone.
-//   - equivalent vowels: a vowel in EquivalentVowels written as the other vowel of its pair, such
+//   - equivalent vowels: a vowel in vowelPairs written as the other vowel of its pair, such
 //     as the long and short i of Bengali script.
 //   - ignorable chars: a single inserted or deleted char that is ignorable, the Bengali virama.
 // The verses' words, chars and times are not changed: only ASRText.
 
-const MinPairCount = 3 // a pair seen fewer times is too rare to trust its rate
+const minPairCount = 3 // a pair seen fewer times is too rare to trust its rate
 
-// DefaultPairRate is the minPairRate of CharFilter1.  It is the percent of a char's occurrences that
+// defaultPairRate is the minPairRate of CharFilter1.  It is the percent of a char's occurrences that
 // must be replaced by the pair.  A script with letters that often sound alike may need less: in
 // N2CCPBBS (Chakma), 2.0 finds 8 pairs between 2.0 and 4.4 percent, and 5.0 finds none.
-const DefaultPairRate = 5.0
+const defaultPairRate = 5.0
 
 // The rules, other than common pairs, that can explain a difference.
 const (
-	RuleDiacritic = "diacritic"
-	RuleVowel     = "equivalent vowel"
-	RuleIgnorable = "ignorable char"
+	ruleDiacritic = "diacritic"
+	ruleVowel     = "equivalent vowel"
+	ruleIgnorable = "ignorable char"
 )
 
-// EquivalentVowels are vowels that are treated as the same.  They are pairs of separate chars to
+// vowelPairs are vowels that are treated as the same.  They are pairs of separate chars to
 // Unicode, so they must be listed.  Each pair should be confirmed by someone who knows the script.
-var EquivalentVowels = [][2]rune{
+var vowelPairs = [][2]rune{
 	{0x0987, 0x0988}, // Bengali letter I, II
 	{0x0989, 0x098A}, // Bengali letter U, UU
 	{0x09BF, 0x09C0}, // Bengali vowel sign I, II
@@ -73,6 +73,7 @@ type CharPair struct {
 	Rate      float64 // percent of the occurrences of From that were replaced by To
 }
 
+// String returns the pair and its rate, such as "ি→ী 7.3%".
 func (p CharPair) String() string {
 	return string(p.From) + "→" + string(p.To) + " " + strconv.FormatFloat(p.Rate, 'f', 1, 64) + "%"
 }
@@ -87,6 +88,8 @@ type CharPairChange struct {
 	Rules    []string   // the other rules that explain it
 }
 
+// Reason returns the change and the pairs and rules that explain it. It is written as one line,
+// for logs and tests.
 func (c CharPairChange) Reason() string {
 	reasons := slices.Clone(c.Rules)
 	for _, p := range c.Pairs {
@@ -95,12 +98,12 @@ func (c CharPairChange) Reason() string {
 	return "[" + c.ASR + "] -> [" + c.Text + "]: " + strings.Join(reasons, ", ")
 }
 
-// FilterCharPairs returns a copy of verses with the common char pairs in each ASRText changed to
+// filterCharPairs returns a copy of verses with the common char pairs in each ASRText changed to
 // the text's chars, and every change made.  minPairRate is the percent of a char's occurrences that
-// a pair must replace, DefaultPairRate unless the dataset needs another.  verses must have ASR transcripts, as
+// a pair must replace, defaultPairRate unless the dataset needs another.  verses must have ASR transcripts, as
 // proofing_rpt.AddASRTranscript returns them.
-func FilterCharPairs(verses []generic.Verse2, minPairRate float64) ([]generic.Verse2, []CharPairChange) {
-	pairs := FindCharPairs(verses, minPairRate)
+func filterCharPairs(verses []generic.Verse2, minPairRate float64) ([]generic.Verse2, []CharPairChange) {
+	pairs := findCharPairs(verses, minPairRate)
 	result := make([]generic.Verse2, len(verses))
 	var changes []CharPairChange
 	for i, vs := range verses {
@@ -117,8 +120,8 @@ func FilterCharPairs(verses []generic.Verse2, minPairRate float64) ([]generic.Ve
 	return result, changes
 }
 
-// FindCharPairs returns the common pairs of the dataset, by the char of the text and the char of ASR.
-func FindCharPairs(verses []generic.Verse2, minPairRate float64) map[rune]map[rune]CharPair {
+// findCharPairs returns the common pairs of the dataset, by the char of the text and the char of ASR.
+func findCharPairs(verses []generic.Verse2, minPairRate float64) map[rune]map[rune]CharPair {
 	charCounts := make(map[rune]int)
 	pairCounts := make(map[diff.CDiff]int)
 	for _, vs := range verses {
@@ -135,7 +138,7 @@ func FindCharPairs(verses []generic.Verse2, minPairRate float64) map[rune]map[ru
 	result := make(map[rune]map[rune]CharPair)
 	for d, count := range pairCounts {
 		charCount := charCounts[d.Char]
-		if count < MinPairCount || charCount == 0 {
+		if count < minPairCount || charCount == 0 {
 			continue
 		}
 		if unicode.IsDigit(d.Char) || unicode.IsDigit(d.Replace) {
@@ -207,9 +210,9 @@ func explain(df diff.Diff, pairs map[rune]map[rune]CharPair) ([]CharPair, []stri
 			continue
 		case diff.OpReplace:
 			if baseLetter(ch.Char) == baseLetter(ch.Replace) {
-				addRule(RuleDiacritic)
+				addRule(ruleDiacritic)
 			} else if equivalentVowels(ch.Char, ch.Replace) {
-				addRule(RuleVowel)
+				addRule(ruleVowel)
 			} else if pair, ok := pairs[ch.Char][ch.Replace]; ok {
 				if !slices.Contains(used, pair) {
 					used = append(used, pair)
@@ -241,10 +244,10 @@ func aloneRule(text string) string {
 // charRule returns the rule that explains a char inserted or deleted, or "" if none does.
 func charRule(r rune) string {
 	if isIgnorable(r) {
-		return RuleIgnorable
+		return ruleIgnorable
 	}
 	if diacritics[r] {
-		return RuleDiacritic
+		return ruleDiacritic
 	}
 	return ""
 }
@@ -262,7 +265,7 @@ func baseLetter(r rune) rune {
 }
 
 func equivalentVowels(a rune, b rune) bool {
-	for _, pair := range EquivalentVowels {
+	for _, pair := range vowelPairs {
 		if pair == [2]rune{a, b} || pair == [2]rune{b, a} {
 			return true
 		}

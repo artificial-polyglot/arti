@@ -13,6 +13,7 @@ type Counts struct {
 	RefLen        int // reference tokens = Hits + Substitutions + Deletions
 }
 
+// Count counts character differences.
 func Count(diffs []CDiff) Counts {
 	var c Counts
 	for _, d := range diffs {
@@ -31,6 +32,7 @@ func Count(diffs []CDiff) Counts {
 	return c
 }
 
+// CountDiff counts the characters of each run of differences.
 func CountDiff(diffs []Diff) Counts {
 	var c Counts
 	for _, d := range diffs {
@@ -59,10 +61,12 @@ func (c *Counts) ErrorRate() float64 {
 	return float64(c.Substitutions+c.Deletions+c.Insertions) / float64(c.RefLen)
 }
 
+// ErrorCount returns substitutions plus deletions plus insertions.
 func (c *Counts) ErrorCount() int {
 	return c.Substitutions + c.Deletions + c.Insertions
 }
 
+// Add adds cnt to c, to total several comparisons.
 func (c *Counts) Add(cnt Counts) {
 	c.Hits += cnt.Hits
 	c.Substitutions += cnt.Substitutions
@@ -71,6 +75,7 @@ func (c *Counts) Add(cnt Counts) {
 	c.RefLen += cnt.RefLen
 }
 
+// Deprecated: nothing in Arti uses this; it is kept for now and may be removed.
 func ErrorCount(diffs []CDiff) int {
 	var count int
 	for _, c := range diffs {
@@ -78,11 +83,11 @@ func ErrorCount(diffs []CDiff) int {
 		case OpEqual:
 			//
 		case OpInsert:
-			if c.Char != ' ' && !IsHyphen(c.Char) && !IsLikeApostrophe(c.Char) {
+			if c.Char != ' ' && !isHyphen(c.Char) && !isLikeApostrophe(c.Char) {
 				count++
 			}
 		case OpDelete:
-			if c.Char != ' ' && !IsLikeApostrophe(c.Char) {
+			if c.Char != ' ' && !isLikeApostrophe(c.Char) {
 				count++
 			}
 		case OpReplace:
@@ -92,7 +97,7 @@ func ErrorCount(diffs []CDiff) int {
 	return count
 }
 
-func IsLikeApostrophe(ch rune) bool {
+func isLikeApostrophe(ch rune) bool {
 	switch ch {
 	case '\u0027':
 		return true // apostrophe
@@ -108,7 +113,7 @@ func IsLikeApostrophe(ch rune) bool {
 	return false
 }
 
-func IsHyphen(ch rune) bool {
+func isHyphen(ch rune) bool {
 	switch ch {
 	case '\u002D', // hyphen-minus
 		'\u00AD',                                                   // soft hyphen

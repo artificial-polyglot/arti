@@ -30,12 +30,12 @@ ai-tool can one of the following: espeak, mms_asr, mms_lid, mms_tts, whisper, om
 ```
 ---
 
-To install this package as a go module:
-> go get github.com/faithcomesbyhearing/lang_tree
+To install the lang_tree program:
+> go install github.com/artificial-polyglot/arti/utility/lang_tree@latest
 
-To use lang_tree in a go program:
+To use lang_tree in a go program, import github.com/artificial-polyglot/arti/utility/lang_tree/search:
 ```
-var tree = NewLanguageTree(ctx context.Context)
+var tree = search.NewLanguageTree(ctx context.Context)
 err := tree.Load()
 languages, distance, err := tree.Search(iso639 string, aiTool string)
 ```

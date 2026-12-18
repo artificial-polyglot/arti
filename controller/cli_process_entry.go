@@ -9,6 +9,7 @@ import (
 	"strings"
 )
 
+// CLIProcessEntry runs the job in yaml from the command line, and returns its output files.
 func CLIProcessEntry(yaml []byte) (OutputFiles, *log.Status) {
 	var output OutputFiles
 	var status *log.Status

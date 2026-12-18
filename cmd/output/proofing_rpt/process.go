@@ -7,6 +7,8 @@ import (
 	"github.com/artificial-polyglot/arti/request"
 )
 
+// Process writes the proofing report for the verses in database, and returns the report and the
+// list of audio files. See the package comment, which notes that the report is a work in progress.
 func Process(database db.DBAdapter, req request.Request) ([]db.Output, *log.Status) {
 	var output []db.Output
 	calc := NewAlignSilence(database)
@@ -15,7 +17,7 @@ func Process(database db.DBAdapter, req request.Request) ([]db.Output, *log.Stat
 		return output, status
 	}
 
-	writer := NewHTMLWriter(database.Ctx, database.Project)
+	writer := newHTMLWriter(database.Ctx, database.Project)
 	filename, status := writer.WriteReport(faLines, audioURLs, req.LanguageISO, req.SpeechToText)
 	if status != nil {
 		return output, status
@@ -25,7 +27,7 @@ func Process(database db.DBAdapter, req request.Request) ([]db.Output, *log.Stat
 
 	jsonName, status1 := generic.OutputAudioFiles(database.Ctx, audioURLs)
 	if status1 != nil {
-		return output, status
+		return output, status1
 	}
 	out = db.Output{Component: "proofing_rpt", Report: "proofing_report", FilePath: jsonName}
 	output = append(output, out)

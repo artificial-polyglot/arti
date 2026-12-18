@@ -2,6 +2,8 @@ package generic
 
 import "strings"
 
+// Verse2 is a verse as the compare and proofing reports read it: its words with their characters,
+// its transcript, and the audio given to speech to text and played in the reports.
 type Verse2 struct {
 	ScriptId    int64    `json:"script_id"`
 	LineRef     VerseRef `json:"verse_ref"`
@@ -13,6 +15,8 @@ type Verse2 struct {
 	Duration    float64  `json:"duration"`       // Displayed in audio
 	Words       []Word2  `json:"words"`
 }
+
+// Word2 is a word of a Verse2, with its characters, times and score.
 type Word2 struct {
 	WordId    int64   `json:"word_id"`
 	Chars     []Char2 `json:"chars"`
@@ -75,6 +79,7 @@ func (v Verse2) Text() string {
 	return strings.ToLower(strings.Join(text, " "))
 }
 
+// Uroman returns the verse's words romanized, joined by spaces.
 func (v Verse2) Uroman() string {
 	var text []string
 	for _, wd := range v.Words {

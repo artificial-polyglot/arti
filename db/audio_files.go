@@ -8,6 +8,7 @@ import (
 	"github.com/artificial-polyglot/arti/request"
 )
 
+// InsertAudioFiles replaces the audio_files table with files.
 func InsertAudioFiles(conn DBAdapter, files []generic.InputFile) *log.Status {
 	query := "DELETE FROM audio_files"
 	_, err := conn.DB.Exec(query)
@@ -43,6 +44,8 @@ func InsertAudioFiles(conn DBAdapter, files []generic.InputFile) *log.Status {
 	return nil
 }
 
+// SelectAudioFiles returns the audio files in the audio_files table, in the order they were
+// inserted. Their Directory is not set: the files may not have been downloaded.
 func SelectAudioFiles(conn DBAdapter) ([]generic.InputFile, *log.Status) {
 	query := `SELECT media_type, media_id, testament, book_id, book_seq, chapter,
         script_line, filename, file_ext, base_url
@@ -81,6 +84,8 @@ func SelectAudioFiles(conn DBAdapter) ([]generic.InputFile, *log.Status) {
 	return files, nil
 }
 
+// CreateAudioFileMap returns the audio file of each chapter, keyed by book id and chapter number,
+// such as "MAT5". The reports use it to link each verse to its audio.
 func CreateAudioFileMap(database DBAdapter) (map[string]generic.AudioFile, *log.Status) {
 	var result = make(map[string]generic.AudioFile, 270)
 	files, status := SelectAudioFiles(database)
@@ -95,6 +100,8 @@ func CreateAudioFileMap(database DBAdapter) (map[string]generic.AudioFile, *log.
 	return result, nil
 }
 
+// UpdateIdent records the text format and the Bible Brain ids of the text and audio files in
+// ident, and writes it to the ident table.
 func UpdateIdent(conn DBAdapter, ident *Ident, textFiles []generic.InputFile, audioFiles []generic.InputFile) *log.Status {
 	var status *log.Status
 	_ = updateIdentText(ident, textFiles)

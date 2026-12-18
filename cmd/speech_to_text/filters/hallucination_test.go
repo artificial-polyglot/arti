@@ -18,7 +18,7 @@ func TestFilterN1SKNSEC(t *testing.T) {
 	real := map[string]bool{"ROM 3:26": true, "ACT 23:31": true, "ACT 26:22": true}
 	replaced := map[string]bool{"MAT 6:16": true, "LUK 13:16": true, "ACT 15:17": true, "EPH 1:2": true,
 		"EPH 5:27": true, "2PE 1:20": true, "REV 8:10": true}
-	result, inserts := Filter(fx.Verses, fx.Clips, fx.Stats)
+	result, inserts := filter(fx.Verses, fx.Clips, fx.Stats)
 	if len(inserts) != 14 {
 		t.Errorf("expected 14 whole-word inserts, got %d", len(inserts))
 	}
@@ -65,7 +65,7 @@ func TestReplacedWord(t *testing.T) {
 }
 
 // verse makes a verse read at exactly the stats' speed, with the words of text and a transcript.
-func verse(text string, asr string, stats Stats, gapBefore map[int]float64) (generic.Verse2, Clip) {
+func verse(text string, asr string, stats Stats, gapBefore map[int]float64) (generic.Verse2, clipSpan) {
 	vs := generic.Verse2{ScriptId: 1, ASRText: asr}
 	ts := 1.0
 	for i, wd := range strings.Fields(text) {
@@ -77,7 +77,7 @@ func verse(text string, asr string, stats Stats, gapBefore map[int]float64) (gen
 		vs.Words = append(vs.Words, generic.Word2{Text: wd, BeginTS: ts, EndTS: end})
 		ts = end
 	}
-	return vs, Clip{BeginTS: 1.0 - generic.AudioPadSec, EndTS: ts + generic.AudioPadSec}
+	return vs, clipSpan{BeginTS: 1.0 - generic.AudioPadSec, EndTS: ts + generic.AudioPadSec}
 }
 
 func TestFilterSynthetic(t *testing.T) {
@@ -105,7 +105,7 @@ func TestFilterSynthetic(t *testing.T) {
 	}
 	for _, c := range cases {
 		vs, clip := verse(text, c.asr, stats, c.gaps)
-		result, inserts := Filter([]generic.Verse2{vs}, map[int64]Clip{1: clip}, stats)
+		result, inserts := filter([]generic.Verse2{vs}, map[int64]clipSpan{1: clip}, stats)
 		if result[0].ASRText != c.want {
 			t.Errorf("%s: got %q", c.name, result[0].ASRText)
 		}

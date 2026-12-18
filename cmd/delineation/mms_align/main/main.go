@@ -1,3 +1,11 @@
+// Command mms_align runs forced alignment on its own, outside the controller, given a request
+// as YAML text. It calls [github.com/artificial-polyglot/arti/cmd/delineation/mms_align.Process],
+// which does not download the audio as a full run does: the audio files must be in the current
+// folder.
+//
+// Usage:
+//
+//	mms_align "$(cat request.yaml)"
 package main
 
 import (

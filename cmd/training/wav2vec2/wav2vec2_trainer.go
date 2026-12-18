@@ -2,7 +2,6 @@ package wav2vec2
 
 import (
 	"context"
-	"fmt"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -21,6 +20,7 @@ import (
 const stdDevOverMeanPruneSilence = 1.5
 const numVerses2SilencePrune = 400
 
+// Wav2Vec2Trainer prunes a dataset's samples and trains its model. See the package comment.
 type Wav2Vec2Trainer struct {
 	ctx         context.Context
 	conn        db.DBAdapter
@@ -36,11 +36,6 @@ func NewWav2Vec2Trainer(ctx context.Context, conn db.DBAdapter, datasetName stri
 	var t Wav2Vec2Trainer
 	t.ctx = ctx
 	t.conn = conn
-	ident, status := t.conn.SelectIdent()
-	fmt.Println("Status: ", status)
-	fmt.Println("Ident: ", ident)
-	scripts, status := t.conn.SelectScripts()
-	fmt.Println("Status: ", status, "Len Scripts: ", len(scripts))
 	t.datasetName = datasetName
 	t.langISO = langISO
 	t.modelBase = train.ModelBase
@@ -88,6 +83,8 @@ func (t *Wav2Vec2Trainer) VerifyTrained(since time.Time) *log.Status {
 	return nil
 }
 
+// Train converts the audio files to WAV, prunes the samples that sample_type chooses, and runs
+// trainer.py, which writes the model to GetLocalDir. It does nothing when there are no files.
 func (t *Wav2Vec2Trainer) Train(files []generic.InputFile) *log.Status {
 	if len(files) == 0 {
 		return nil
@@ -160,6 +157,8 @@ func (t *Wav2Vec2Trainer) GetLocalDir() string {
 	return dir
 }
 
+// GetLocalTensorPath is the model's weights file in GetLocalDir: the adapter file for
+// facebook/mms-1b-all, and model.safetensors for every other model base.
 func (t *Wav2Vec2Trainer) GetLocalTensorPath() string {
 	dir := t.GetLocalDir()
 	if t.modelBase == "facebook/mms-1b-all" {

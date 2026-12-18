@@ -1,5 +1,6 @@
 package search
 
+// The AI tools a search can be for.
 const (
 	ESpeak  = "espeak"
 	MMSASR  = "mms_asr"
@@ -9,6 +10,8 @@ const (
 	OmniASR = "omni_asr"
 )
 
+// Language is a language, dialect or family of the Glottolog tree: its ids and codes, and for each
+// AI tool the code that tool knows it by, or "" if the tool does not support it.
 type Language struct {
 	GlottoId    string      `json:"id"`
 	FamilyId    string      `json:"family_id"`

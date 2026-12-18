@@ -10,9 +10,8 @@ import (
 	"github.com/artificial-polyglot/arti/utility/stdio_exec"
 )
 
-// uroman.go requires a pip install uroman, but it uses the uroman.pl that is included
-// https://github.com/isi-nlp/uroman/tree/master
-
+// EnsureUroman fills the uroman column of the scripts table when its romanized text is less than
+// about 83% of the length of the script text, as when it was never filled.
 func EnsureUroman(conn db.DBAdapter, lang string) *log.Status {
 	hasUroman, status := checkUroman(conn)
 	if status != nil {
@@ -66,6 +65,7 @@ func setUroman(ctx context.Context, linesIn []db.Script, lang string) ([]db.Scri
 	return lines, status
 }
 
+// ScriptPath returns the path of uroman_stdio.py, under GOPROJ.
 func ScriptPath() string {
 	return filepath.Join(os.Getenv("GOPROJ"), "utility", "uroman", "uroman_stdio.py")
 }

@@ -34,11 +34,11 @@ type phrase struct {
 	faScore      float64
 }
 
-// PreparePhrases replaces the phrases table, which holds every phrase of the text.  Each phrase
+// preparePhrases replaces the phrases table, which holds every phrase of the text.  Each phrase
 // is one or more words between punctuation, and fa_score is the minimum fa_score of its words,
 // because a phrase is only as trustworthy as its worst word.  begin_ts and end_ts include the
 // padding used for training.  first_word_seq and last_word_seq identify the words of the phrase.
-func PreparePhrases(conn db.DBAdapter) *log.Status {
+func preparePhrases(conn db.DBAdapter) *log.Status {
 	ctx := conn.Ctx
 	rows, status := selectPhraseRows(conn)
 	if status != nil {
@@ -88,9 +88,9 @@ func PreparePhrases(conn db.DBAdapter) *log.Status {
 	return nil
 }
 
-// PhraseDataPruner excludes every phrase of a verse_str '0' line (headings), plus the pctExclude
+// phraseDataPruner excludes every phrase of a verse_str '0' line (headings), plus the pctExclude
 // percent of the remaining phrases that have the lowest fa_score.
-func PhraseDataPruner(conn db.DBAdapter, pctExclude float64) *log.Status {
+func phraseDataPruner(conn db.DBAdapter, pctExclude float64) *log.Status {
 	ctx := conn.Ctx
 	_, err := conn.DB.Exec("DROP TABLE IF EXISTS pruned_data")
 	if err != nil {
@@ -116,9 +116,9 @@ func PhraseDataPruner(conn db.DBAdapter, pctExclude float64) *log.Status {
 	return nil
 }
 
-// PhraseSilencePruner excludes the numPrune phrases with the longest silence between two of their
+// phraseSilencePruner excludes the numPrune phrases with the longest silence between two of their
 // words.  Silence between phrases is not counted, because it is not in the audio of any sample.
-func PhraseSilencePruner(conn db.DBAdapter, numPrune int) *log.Status {
+func phraseSilencePruner(conn db.DBAdapter, numPrune int) *log.Status {
 	ctx := conn.Ctx
 	_, err := conn.DB.Exec("DROP TABLE IF EXISTS pruned_silence")
 	if err != nil {

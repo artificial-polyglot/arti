@@ -13,13 +13,14 @@ import (
 	log "github.com/artificial-polyglot/arti/logger"
 )
 
-// This program will read Excel data and load the audio_scripts table
-
+// CSVReader reads a script saved as CSV, the older form of a script spreadsheet, into the scripts
+// table.
 type CSVReader struct {
 	ctx context.Context
 	db  db.DBAdapter
 }
 
+// NewCSVReader returns a CSVReader that writes to db.
 func NewCSVReader(db db.DBAdapter) CSVReader {
 	var d CSVReader
 	d.ctx = db.Ctx
@@ -27,6 +28,7 @@ func NewCSVReader(db db.DBAdapter) CSVReader {
 	return d
 }
 
+// ProcessFiles reads each file. Only the last file's error is returned.
 func (r CSVReader) ProcessFiles(files []generic.InputFile) *log.Status {
 	var status *log.Status
 	for _, file := range files {
@@ -35,6 +37,7 @@ func (r CSVReader) ProcessFiles(files []generic.InputFile) *log.Status {
 	return status
 }
 
+// Read reads one CSV file and inserts its scripts.
 func (r CSVReader) Read(filePath string) *log.Status {
 	var status *log.Status
 	file, err := os.Open(filePath)
@@ -96,6 +99,7 @@ func (r CSVReader) Read(filePath string) *log.Status {
 	return status
 }
 
+// CSVIndex is the column of each field in a CSV script.
 type CSVIndex struct {
 	BookCol    int
 	ChapterCol int
@@ -104,6 +108,7 @@ type CSVIndex struct {
 	TextCol    int
 }
 
+// FindColIndexes finds the columns from the headings of the first row.
 func (r CSVReader) FindColIndexes(heading []string) (CSVIndex, *log.Status) {
 	var c CSVIndex
 	c.BookCol = -1

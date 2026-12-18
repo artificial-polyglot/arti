@@ -13,6 +13,7 @@ import (
 //go:embed db/*json
 var embedFile embed.FS
 
+// LanguageTree is the Glottolog tree of languages. Load it before searching.
 type LanguageTree struct {
 	ctx    context.Context
 	Table  []Language
@@ -21,6 +22,7 @@ type LanguageTree struct {
 	isoMap map[string]*Language
 }
 
+// NewLanguageTree returns an empty LanguageTree.
 func NewLanguageTree(ctx context.Context) LanguageTree {
 	var l LanguageTree
 	l.ctx = ctx
@@ -29,6 +31,8 @@ func NewLanguageTree(ctx context.Context) LanguageTree {
 	return l
 }
 
+// Load reads the tree built into the program, and links each language to its parent and
+// children.
 func (l *LanguageTree) Load() error {
 	err := l.loadTable()
 	if err != nil {
@@ -38,6 +42,9 @@ func (l *LanguageTree) Load() error {
 	return err
 }
 
+// Search returns the codes, as toolName knows them, of the closest languages to iso639 that
+// toolName supports, and their distance in the tree. It is an error if iso639 or toolName is not
+// known.
 func (l *LanguageTree) Search(iso639 string, toolName string) ([]string, int, error) {
 	languages, distance, err := l.DetailSearch(iso639, toolName)
 	if err != nil {
@@ -50,6 +57,7 @@ func (l *LanguageTree) Search(iso639 string, toolName string) ([]string, int, er
 	return results, distance, nil
 }
 
+// DetailSearch is Search, returning the languages themselves.
 func (l *LanguageTree) DetailSearch(iso639 string, toolName string) ([]*Language, int, error) {
 	var results []*Language
 	var distance int

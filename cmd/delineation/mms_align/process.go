@@ -6,6 +6,8 @@ import (
 	"github.com/artificial-polyglot/arti/request"
 )
 
+// Process aligns the audio files listed in database with their text. Unlike the controller, it
+// does not download the audio first, so the files must be in the current folder.
 func Process(database db.DBAdapter, req request.Request) ([]db.Output, *log.Status) {
 	var output []db.Output
 	ctx := database.Ctx

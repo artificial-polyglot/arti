@@ -14,18 +14,23 @@ import (
 const minCharCount = 3
 const minPctRank = 5.0
 
+// CharFilter1 treats a char of the text that ASR commonly writes as another char as a spelling
+// difference, not an error. It is the first version of the char_pairs filter of package filters,
+// and the proofing report still uses it.
 type CharFilter1 struct {
-	replaceCounts  []ReplaceCount
+	replaceCounts  []replaceCount
 	charReplaceMap map[rune]map[rune]float64
 }
 
+// NewCharFilter1 counts, over verses, how often each char of the text is replaced by each other
+// char in the transcripts, and keeps the pairs common enough to be spelling differences.
 func NewCharFilter1(verses []generic.Verse2) CharFilter1 {
 	var f CharFilter1
-	charCount := CountCharOccurances(verses)
-	countReplace := FindSimilarChars(verses)
-	f.replaceCounts = CreateReplaceCounts(charCount, countReplace, minCharCount)
+	charCount := countCharOccurances(verses)
+	countReplace := findSimilarChars(verses)
+	f.replaceCounts = createReplaceCounts(charCount, countReplace, minCharCount)
 	//RankReplaceCounts(ranked)
-	f.charReplaceMap = CreateCharReplaceMap(f.replaceCounts, minPctRank)
+	f.charReplaceMap = createCharReplaceMap(f.replaceCounts, minPctRank)
 	return f
 }
 
@@ -37,7 +42,7 @@ func (f *CharFilter1) DiffFilter(diffs []diff.Diff) []diff.Diff {
 		} else if df.Type == diff.OpInsert || df.Type == diff.OpDelete {
 			if utf8.RuneCountInString(df.Text) == 1 {
 				run, _ := utf8.DecodeRuneInString(df.Text)
-				if IsDiffIgnorable(run) {
+				if isDiffIgnorable(run) {
 					diffs[i].Type = diff.OpEqual
 				}
 			}
@@ -77,7 +82,7 @@ func (f *CharFilter1) WordCompare(word diff.Diff) diff.Diff {
 		if ch.Type == diff.OpReplace && f.CharCompare(ch).Type == diff.OpEqual {
 			continue
 		}
-		if (ch.Type == diff.OpInsert || ch.Type == diff.OpDelete) && IsDiffIgnorable(ch.Char) {
+		if (ch.Type == diff.OpInsert || ch.Type == diff.OpDelete) && isDiffIgnorable(ch.Char) {
 			continue
 		}
 		return word // at least one difference is not an allowed replacement
@@ -136,7 +141,7 @@ func (f *CharFilter1) RankReplaceCounts() {
 	}
 }
 
-func CountCharOccurances(verses []generic.Verse2) map[rune]int {
+func countCharOccurances(verses []generic.Verse2) map[rune]int {
 	var countChars = make(map[rune]int)
 	for _, vs := range verses {
 		for _, r := range vs.Text() {
@@ -146,7 +151,7 @@ func CountCharOccurances(verses []generic.Verse2) map[rune]int {
 	return countChars
 }
 
-func FindSimilarChars(verses []generic.Verse2) map[diff.CDiff]int {
+func findSimilarChars(verses []generic.Verse2) map[diff.CDiff]int {
 	var countReplace = make(map[diff.CDiff]int)
 	for _, vs := range verses {
 		cdiff := diff.CharLevenshtein(vs.Text(), vs.ASRText)
@@ -159,7 +164,7 @@ func FindSimilarChars(verses []generic.Verse2) map[diff.CDiff]int {
 	return countReplace
 }
 
-type ReplaceCount struct {
+type replaceCount struct {
 	Diff       diff.CDiff
 	Count      int     // times Char was replaced by Replace
 	CharCount  int     // times Char occurs in the reference text
@@ -168,8 +173,8 @@ type ReplaceCount struct {
 	//CumShare   float64 // % of all replacements covered by this pair and all above it
 }
 
-func CreateReplaceCounts(charCounts map[rune]int, diffCounts map[diff.CDiff]int, minCount int) []ReplaceCount {
-	var counts []ReplaceCount
+func createReplaceCounts(charCounts map[rune]int, diffCounts map[diff.CDiff]int, minCount int) []replaceCount {
+	var counts []replaceCount
 	var total int
 	for d, cnt := range diffCounts {
 		total += 1
@@ -180,7 +185,7 @@ func CreateReplaceCounts(charCounts map[rune]int, diffCounts map[diff.CDiff]int,
 		if unicode.IsDigit(d.Char) || unicode.IsDigit(d.Replace) {
 			continue // numeric substitution should be handled by word not char
 		}
-		counts = append(counts, ReplaceCount{
+		counts = append(counts, replaceCount{
 			Diff:      d,
 			Count:     cnt,
 			CharCount: charCnt,
@@ -190,7 +195,7 @@ func CreateReplaceCounts(charCounts map[rune]int, diffCounts map[diff.CDiff]int,
 	return counts
 }
 
-func CreateCharReplaceMap(replace []ReplaceCount, minRank float64) map[rune]map[rune]float64 {
+func createCharReplaceMap(replace []replaceCount, minRank float64) map[rune]map[rune]float64 {
 	var result = make(map[rune]map[rune]float64)
 	for _, r := range replace {
 		if r.Rate > minRank {
@@ -205,6 +210,6 @@ func CreateCharReplaceMap(replace []ReplaceCount, minRank float64) map[rune]map[
 	return result
 }
 
-func IsDiffIgnorable(c rune) bool {
+func isDiffIgnorable(c rune) bool {
 	return c == 0x09CD // BENGALI SIGN VIRAMA, Claude really recommended dropping this from end
 }

@@ -5,6 +5,8 @@ import (
 	"github.com/artificial-polyglot/arti/request"
 )
 
+// Ident is the row of the ident table: the dataset, its language, and the Bible Brain ids of its
+// text and audio.
 type Ident struct {
 	DatasetId      int64
 	BibleId        string
@@ -23,11 +25,12 @@ type Ident struct {
 	VersionName    string
 }
 
-// Script and Word are defined in generic (see generic/scripts.go), so read/core can use them
-// without importing db.
+// Script is a row of the scripts table. It and word are defined in generic (see
+// generic/scripts.go), so that read/core can use them without importing db.
 type Script = generic.Script
 type word = generic.Word
 
+// Timestamp is the times of one verse or word, as read or written by the older timestamp queries.
 type Timestamp struct {
 	Id        int
 	VerseStr  string
@@ -37,6 +40,7 @@ type Timestamp struct {
 	EndTS     float64
 }
 
+// MFCC is the audio features of one verse or word, used only by older code.
 type MFCC struct {
 	Id   int
 	Rows int
@@ -44,6 +48,8 @@ type MFCC struct {
 	MFCC [][]float32
 }
 
+// Audio is a verse or a word with its audio: its reference, text, times and score. Forced
+// alignment writes it, and speech to text reads it to cut the audio.
 type Audio struct {
 	WordId          int64          `json:"word_id,omitempty"` // Used only for Word table
 	ScriptId        int64          `json:"script_id"`
@@ -70,6 +76,8 @@ type Audio struct {
 	AudioVerseWav   string         `json:"-"` // Transient
 }
 
+// Output is one file a module wrote: the module (Component), the kind of report, and its path.
+// It is a row of the outputs table.
 type Output struct {
 	Component string
 	Report    string

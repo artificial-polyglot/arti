@@ -8,6 +8,8 @@ import (
 
 // Gary N Griswold, Aug 12, 2026.  I think this is a failed attempt
 // Delete when that is confirmed
+//
+// Deprecated: nothing in Arti uses this; it is kept for now and may be removed.
 func MergeWords(audioChars []Char, textChars []Char) error {
 	referenceText := rebuildStrings(textChars)
 	asrText := rebuildStrings(audioChars)

@@ -49,6 +49,8 @@ func DumpChars(chars []Char) {
 }
 
 // Debug program
+//
+// Deprecated: nothing in Arti uses this; it is kept for now and may be removed.
 func DumpEndTS(chars []Char) {
 	for _, c := range chars {
 		fmt.Println(string(c.Char), c.EndTS)

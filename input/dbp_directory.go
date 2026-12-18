@@ -10,7 +10,8 @@ import (
 	"github.com/artificial-polyglot/arti/request"
 )
 
-// DBPDirectory 1. Assign pattern for OT, NT.  2. Glob files.  3. Assign book/chapter & Prune
+// DBPDirectory returns the files of the OT and NT filesets that package fetch downloaded from Bible
+// Brain into FCBH_DATASET_FILES/{bibleId}/{fileset}, of the kind fsType.
 func DBPDirectory(ctx context.Context, bibleId string, fsType request.MediaType, otFileset string,
 	ntFileset string) ([]generic.InputFile, *log.Status) {
 	var results []generic.InputFile

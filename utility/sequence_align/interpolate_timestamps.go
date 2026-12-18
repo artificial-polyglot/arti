@@ -1,6 +1,7 @@
 package sequence_align
 
-// TimedChar is a character with associated audio timestamps and alignment error.
+// TimedChar is a character with its times in the audio and its score. Error holds the score, a
+// probability from 0 to 1, not an error.
 type TimedChar struct {
 	Char  string
 	Begin float64
@@ -10,6 +11,7 @@ type TimedChar struct {
 
 // InterpolateTimestamps fills gaps (nil entries) in matched with linearly
 // interpolated timestamps and Error = 1.0. Non-nil entries are copied as-is.
+// A filled entry has no Char: the caller knows it from the reference text.
 func InterpolateTimestamps(matched []*TimedChar) []TimedChar {
 	n := len(matched)
 	result := make([]TimedChar, n)

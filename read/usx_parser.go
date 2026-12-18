@@ -11,14 +11,15 @@ import (
 	"github.com/artificial-polyglot/arti/read/core"
 )
 
-// USXParser reads USX files and stores their scripts in the database.  The decoding is done by
-// read/core, which the WASM validator also uses.
+// USXParser reads USX files and stores their scripts in the database. The decoding is done by
+// package core, which the web page also uses.
 type USXParser struct {
 	ctx  context.Context
 	conn db.DBAdapter
 	core core.USXParser
 }
 
+// NewUSXParser returns a USXParser that writes to conn.
 func NewUSXParser(conn db.DBAdapter) USXParser {
 	var p USXParser
 	p.ctx = conn.Ctx
@@ -27,6 +28,8 @@ func NewUSXParser(conn db.DBAdapter) USXParser {
 	return p
 }
 
+// ProcessFiles decodes each file, adds its title and chapter headings, numbers its scripts within
+// each chapter, and inserts them.
 func (p *USXParser) ProcessFiles(inputFiles []generic.InputFile) *log.Status {
 	var status *log.Status
 	for _, file := range inputFiles {

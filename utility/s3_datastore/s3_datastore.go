@@ -24,6 +24,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/s3/types"
 )
 
+// S3Client is a connection to the bucket storage. See the package comment.
 type S3Client struct {
 	ctx    context.Context
 	Config aws.Config
@@ -39,6 +40,7 @@ revised, so that they could co-exist with the AWS names
 When using this with AWS S3, the s3_endpoint_url should be set to ""
 */
 
+// NewS3Client connects to the bucket storage named by the S3_ secrets.
 func NewS3Client(ctx context.Context) (S3Client, *log.Status) {
 	var cl S3Client
 	cl.ctx = ctx
@@ -65,6 +67,7 @@ func NewS3Client(ctx context.Context) (S3Client, *log.Status) {
 	return cl, nil
 }
 
+// GetObject returns the content of the object key in bucket.
 func (t S3Client) GetObject(bucket string, key string) ([]byte, *log.Status) {
 	var result []byte
 	response, err := t.Client.GetObject(t.ctx, &s3.GetObjectInput{
@@ -107,6 +110,7 @@ func (t S3Client) ObjectExists(bucket string, key string) (bool, *log.Status) {
 	return false, nil
 }
 
+// ListObjects returns the objects in bucket whose keys start with prefix.
 func (t S3Client) ListObjects(bucket, prefix string) ([]types.Object, *log.Status) {
 	var results []types.Object
 	list, err := t.Client.ListObjectsV2(t.ctx, &s3.ListObjectsV2Input{
@@ -145,6 +149,7 @@ func (t S3Client) HasModel(bucket string, prefix string) (bool, *log.Status) {
 	return false, nil
 }
 
+// ListPrefixes returns the folders directly under prefix in bucket.
 func (t S3Client) ListPrefixes(bucket, prefix string) ([]string, *log.Status) {
 	var results []string
 	list, err := t.Client.ListObjectsV2(t.ctx, &s3.ListObjectsV2Input{
@@ -162,6 +167,7 @@ func (t S3Client) ListPrefixes(bucket, prefix string) ([]string, *log.Status) {
 	return results, nil
 }
 
+// PutString uploads content as the object key, to be shown in the browser.
 func (t S3Client) PutString(bucket string, key string, content string) *log.Status {
 	mimeType := "text/plain"
 	disposition := "inline"
@@ -179,6 +185,8 @@ func (t S3Client) PutString(bucket string, key string, content string) *log.Stat
 	return nil
 }
 
+// PutFile uploads the file at filePath as the object key, with mimeType. inline says whether a
+// browser should show it, or download it.
 func (t S3Client) PutFile(bucket string, key string, filePath string, mimeType string, inline bool) *log.Status {
 	var status *log.Status
 	file, err := os.Open(filePath)
@@ -213,6 +221,8 @@ func (t S3Client) PutFile(bucket string, key string, filePath string, mimeType s
 	return status
 }
 
+// PutDirectory uploads every file under localDir to bucket under prefix, keeping their paths. Its
+// MIME type, and whether a browser shows it, are set from each file's extension.
 func (t S3Client) PutDirectory(bucket, prefix, localDir string) *log.Status {
 	var status *log.Status
 	filepath.WalkDir(localDir, func(path string, d fs.DirEntry, err error) error {
@@ -268,6 +278,7 @@ func (t S3Client) PutDirectory(bucket, prefix, localDir string) *log.Status {
 	return status
 }
 
+// ClearDirectory deletes the objects in bucket under prefix.
 func (t S3Client) ClearDirectory(bucket string, prefix string) *log.Status {
 	list, err := t.Client.ListObjectsV2(t.ctx, &s3.ListObjectsV2Input{
 		Bucket: aws.String(bucket),
@@ -293,6 +304,8 @@ func (t S3Client) ClearDirectory(bucket string, prefix string) *log.Status {
 	return nil
 }
 
+// DownloadFileTree downloads every object under prefix in bucket into localDir, keeping their
+// paths below prefix.
 func (t S3Client) DownloadFileTree(bucket string, prefix string, localDir string) *log.Status {
 	list, err := t.Client.ListObjectsV2(t.ctx, &s3.ListObjectsV2Input{
 		Bucket: &bucket,
@@ -489,6 +502,10 @@ func (t S3Client) downloadRange(bucket, key string, f *os.File, start, end int64
 	return n, err
 }
 
+// FindLastRun returns the highest run number of a dataset in the output bucket.
+//
+// Deprecated: nothing in Arti uses this; courier finds the last run itself. It is kept for now and
+// may be removed.
 func (t S3Client) FindLastRun(bucket string, dataset string, username string) (int, *log.Status) {
 	var result int
 	prefix := username + "/" + dataset + "/arti/"

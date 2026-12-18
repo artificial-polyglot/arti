@@ -15,6 +15,8 @@ import (
 	"github.com/artificial-polyglot/arti/request/validate"
 )
 
+// Component saves and notifies for a module run on its own, as Courier does for a full run. It
+// also decodes and validates the request, and opens the run's database.
 type Component struct {
 	ctx      context.Context
 	courier  Courier
@@ -23,6 +25,7 @@ type Component struct {
 	database db.DBAdapter
 }
 
+// NewComponent returns the Component of the module name, for the request in the YAML text request.
 func NewComponent(request string, name string) Component {
 	var c Component
 	c.ctx = context.Background()
@@ -32,6 +35,8 @@ func NewComponent(request string, name string) Component {
 	return c
 }
 
+// StartComponent decodes and validates the request, gets the database of the earlier run that it
+// names (database.aws_s3, or database.file, which is moved), and opens it.
 func (c *Component) StartComponent() (db.DBAdapter, request.Request, *log.Status) {
 	var status *log.Status
 	c.ctx = context.WithValue(c.ctx, "runType", c.courier.Component)
@@ -70,6 +75,7 @@ func (c *Component) StartComponent() (db.DBAdapter, request.Request, *log.Status
 	return c.database, c.req, nil
 }
 
+// FinishComponent saves the run, with outputs, to the output bucket, and sends the notifications.
 func (c *Component) FinishComponent(outputs []db.Output, runStatus *log.Status) {
 	c.courier.AddOutputList(outputs)
 	_ = c.courier.PersistToBucket(runStatus)                          // do not propagate error

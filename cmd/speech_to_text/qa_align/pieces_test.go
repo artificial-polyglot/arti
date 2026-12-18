@@ -11,7 +11,7 @@ func near(a, b float64) bool {
 	return math.Abs(a-b) < 1e-9
 }
 
-// TestCutWithGaps uses the phrases of ACT 24:10 in P2LBEBTI, which has one gap over GapPieceSec.
+// TestCutWithGaps uses the phrases of ACT 24:10 in P2LBEBTI, which has one gap over gapPieceSec.
 func TestCutWithGaps(t *testing.T) {
 	phrases := []piece{{97.25, 99.89, "a"}, {100.83, 103.87, "b"}, {104.97, 110.23, "c"}, {110.77, 116.67, "d"}}
 	got := cutWithGaps(97.25, 116.67, phrases)
@@ -69,10 +69,10 @@ func TestVersePieces(t *testing.T) {
 
 func TestMergePieceResults(t *testing.T) {
 	clips := []db.Audio{{BeginTS: 10}, {BeginTS: 12}, {BeginTS: 13.5}}
-	results := []QAAlignResult{
-		{Transcript: "ab ", Alignment: []CharResult{{Char: "a", Start: 0.1, End: 0.2}, {Char: "b", Start: 0.3, End: 0.4}}},
+	results := []qaAlignResult{
+		{Transcript: "ab ", Alignment: []charResult{{Char: "a", Start: 0.1, End: 0.2}, {Char: "b", Start: 0.3, End: 0.4}}},
 		{Transcript: " ", Alignment: nil}, // a gap where nothing was said
-		{Transcript: "c", Alignment: []CharResult{{Char: "c", Start: 0.5, End: 0.6}}},
+		{Transcript: "c", Alignment: []charResult{{Char: "c", Start: 0.5, End: 0.6}}},
 	}
 	merged := mergePieceResults(10, clips, results)
 	if merged.Transcript != "ab c" {
@@ -90,11 +90,11 @@ func TestMergePieceResults(t *testing.T) {
 
 func TestMergeTranscriptChars(t *testing.T) {
 	clips := []db.Audio{{BeginTS: 10}, {BeginTS: 12}, {BeginTS: 13.5}}
-	results := []QAAlignResult{
-		{Transcript: "a b", TranscriptChars: []CharResult{{Char: "a", Start: 0.1, End: 0.2},
+	results := []qaAlignResult{
+		{Transcript: "a b", TranscriptChars: []charResult{{Char: "a", Start: 0.1, End: 0.2},
 			{Char: " ", Start: 0.2, End: 0.3}, {Char: "b", Start: 0.3, End: 0.4}}},
 		{Transcript: " "}, // a gap where nothing was said
-		{Transcript: "c", TranscriptChars: []CharResult{{Char: "c", Start: 0.5, End: 0.6, Score: -0.1}}},
+		{Transcript: "c", TranscriptChars: []charResult{{Char: "c", Start: 0.5, End: 0.6, Score: -0.1}}},
 	}
 	merged := mergePieceResults(10, clips, results)
 	var text string
@@ -116,9 +116,9 @@ func TestMergeTranscriptChars(t *testing.T) {
 func TestAlignToWordsAcrossPieces(t *testing.T) {
 	// Two pieces of one verse, merged, then aligned to the verse's words as a whole verse would be.
 	clips := []db.Audio{{BeginTS: 20}, {BeginTS: 21}}
-	results := []QAAlignResult{
-		{Alignment: []CharResult{{Char: "a", Start: 0.1, End: 0.2}, {Char: "b", Start: 0.2, End: 0.3}}},
-		{Alignment: []CharResult{{Char: "c", Start: 0.4, End: 0.5}}},
+	results := []qaAlignResult{
+		{Alignment: []charResult{{Char: "a", Start: 0.1, End: 0.2}, {Char: "b", Start: 0.2, End: 0.3}}},
+		{Alignment: []charResult{{Char: "c", Start: 0.4, End: 0.5}}},
 	}
 	merged := mergePieceResults(20, clips, results)
 	words := []wordRecord{{wordID: 1, word: "ab"}, {wordID: 2, word: "c"}}

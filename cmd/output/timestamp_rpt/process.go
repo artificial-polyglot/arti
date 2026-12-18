@@ -7,6 +7,8 @@ import (
 	"github.com/artificial-polyglot/arti/request"
 )
 
+// Process writes the timestamp files for the verses in database, and returns them. See the
+// package comment for the files.
 func Process(database db.DBAdapter, req request.Request) ([]db.Output, *log.Status) {
 	var output []db.Output
 	verses, status := proofing_rpt.SelectCharData(database)

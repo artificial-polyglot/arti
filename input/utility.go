@@ -8,6 +8,7 @@ import (
 	log "github.com/artificial-polyglot/arti/logger"
 )
 
+// FileInput returns the local files that match the glob path.
 func FileInput(ctx context.Context, path string) ([]generic.InputFile, *log.Status) {
 	var files []generic.InputFile
 	var status *log.Status

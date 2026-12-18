@@ -25,18 +25,18 @@ import (
 //   - near the insert: the most spare time of any one word, in a window that extends as many
 //     words on each side as the insert has words.
 //   - in the whole verse: the spare time of all its words added up.
-// An insert is kept when either one has at least NeedFraction of the time the inserted words
-// need, and more spare time than NormalPercentile of the verses in the dataset have, so that
+// An insert is kept when either one has at least needFraction of the time the inserted words
+// need, and more spare time than normalPercentile of the verses in the dataset have, so that
 // ordinary variation in reading speed does not keep a hallucination.
 
-const MinInsertLetters = 3 // shorter inserts are not judged, and always kept
-const NeedFraction = 0.5   // the fraction of the time an insert needs that must be found
-const NormalPercentile = 90
-const ReplaceWindow = 3    // words of the text on each side of an insert, beyond its own length, to look for a replaced word
-const MaxReplaceDiff = 0.5 // the fraction of its chars by which a replaced word may differ
+const minInsertLetters = 3 // shorter inserts are not judged, and always kept
+const needFraction = 0.5   // the fraction of the time an insert needs that must be found
+const normalPercentile = 90
+const replaceWindow = 3    // words of the text on each side of an insert, beyond its own length, to look for a replaced word
+const maxReplaceDiff = 0.5 // the fraction of its chars by which a replaced word may differ
 
-// Clip is the audio given to ASR and qa_align for one verse.
-type Clip struct {
+// clipSpan is the audio given to ASR and qa_align for one verse.
+type clipSpan struct {
 	BeginTS float64
 	EndTS   float64
 }
@@ -45,8 +45,8 @@ type Clip struct {
 type Stats struct {
 	SecPerChar    float64 // reading speed, including the spaces between words
 	WordGapSec    float64 // median silence between two words
-	NearLimitSec  float64 // NormalPercentile of the most spare time of one word in a verse
-	VerseLimitSec float64 // NormalPercentile of the spare time of a whole verse
+	NearLimitSec  float64 // normalPercentile of the most spare time of one word in a verse
+	VerseLimitSec float64 // normalPercentile of the spare time of a whole verse
 }
 
 // Insert is one run of whole words in a transcript that are not in the text.
@@ -62,6 +62,7 @@ type Insert struct {
 	Kept      bool
 }
 
+// Reason returns why the insert was kept or removed. It is written as one line, for logs and tests.
 func (in Insert) Reason() string {
 	if in.Replaces != "" {
 		return "replacement: like [" + in.Replaces + "] of the text, which the transcript does not have"
@@ -76,20 +77,22 @@ func (in Insert) Reason() string {
 // FilterHallucinations returns a copy of verses with hallucinated words removed from each
 // ASRText, and every whole-word insert with the decision made about it.  verses must have qa_align
 // word times, as proofing_rpt.SelectCharData returns them.
+//
+// Deprecated: nothing in Arti uses this; it is kept for now and may be removed.
 func FilterHallucinations(conn db.DBAdapter, verses []generic.Verse2) ([]generic.Verse2, []Insert, *log.Status) {
-	clips, status := SelectClips(conn)
+	clips, status := selectClips(conn)
 	if status != nil {
 		return verses, nil, status
 	}
-	stats := ComputeStats(verses, clips)
-	result, inserts := Filter(verses, clips, stats)
+	stats := computeStats(verses, clips)
+	result, inserts := filter(verses, clips, stats)
 	return result, inserts, nil
 }
 
-// SelectClips reads the audio that ASR and qa_align were given for each verse.  scripts_qa_align
+// selectClips reads the audio that ASR and qa_align were given for each verse.  scripts_qa_align
 // begin_ts and end_ts cannot be used, because they are the times of the first and last chars.
-func SelectClips(conn db.DBAdapter) (map[int64]Clip, *log.Status) {
-	clips := make(map[int64]Clip)
+func selectClips(conn db.DBAdapter) (map[int64]clipSpan, *log.Status) {
+	clips := make(map[int64]clipSpan)
 	query := `SELECT script_id, script_begin_ts, script_end_ts FROM scripts`
 	rows, err := conn.DB.Query(query)
 	if err != nil {
@@ -98,7 +101,7 @@ func SelectClips(conn db.DBAdapter) (map[int64]Clip, *log.Status) {
 	defer rows.Close()
 	for rows.Next() {
 		var scriptId int64
-		var clip Clip
+		var clip clipSpan
 		err = rows.Scan(&scriptId, &clip.BeginTS, &clip.EndTS)
 		if err != nil {
 			return clips, log.Error(conn.Ctx, 500, err, query)
@@ -112,7 +115,7 @@ func SelectClips(conn db.DBAdapter) (map[int64]Clip, *log.Status) {
 	return clips, nil
 }
 
-func ComputeStats(verses []generic.Verse2, clips map[int64]Clip) Stats {
+func computeStats(verses []generic.Verse2, clips map[int64]clipSpan) Stats {
 	var stats Stats
 	var gaps []float64
 	for _, vs := range verses {
@@ -134,14 +137,14 @@ func ComputeStats(verses []generic.Verse2, clips map[int64]Clip) Stats {
 		nearest = append(nearest, slices.Max(spare))
 		totals = append(totals, sum(spare))
 	}
-	stats.NearLimitSec = percentile(nearest, NormalPercentile)
-	stats.VerseLimitSec = percentile(totals, NormalPercentile)
+	stats.NearLimitSec = percentile(nearest, normalPercentile)
+	stats.VerseLimitSec = percentile(totals, normalPercentile)
 	return stats
 }
 
-// Filter decides about every whole-word insert of every verse, and returns the verses with the
+// filter decides about every whole-word insert of every verse, and returns the verses with the
 // hallucinated words removed from ASRText.
-func Filter(verses []generic.Verse2, clips map[int64]Clip, stats Stats) ([]generic.Verse2, []Insert) {
+func filter(verses []generic.Verse2, clips map[int64]clipSpan, stats Stats) ([]generic.Verse2, []Insert) {
 	result := make([]generic.Verse2, len(verses))
 	var inserts []Insert
 	for v, vs := range verses {
@@ -162,7 +165,7 @@ func Filter(verses []generic.Verse2, clips map[int64]Clip, stats Stats) ([]gener
 		for _, run := range runs {
 			words := asr[run.asrBegin:run.asrEnd]
 			insText := strings.Join(words, " ")
-			if utf8.RuneCountInString(strings.Join(words, "")) < MinInsertLetters {
+			if utf8.RuneCountInString(strings.Join(words, "")) < minInsertLetters {
 				continue
 			}
 			in := Insert{ScriptId: vs.ScriptId, LineRef: vs.LineRef, WordIndex: run.textIndex, Text: insText,
@@ -172,7 +175,7 @@ func Filter(verses []generic.Verse2, clips map[int64]Clip, stats Stats) ([]gener
 			lo := max(0, run.textIndex-len(words))
 			hi := min(len(spare)-1, run.textIndex+len(words))
 			in.NearSec = slices.Max(spare[lo : hi+1])
-			need := NeedFraction * in.NeedSec
+			need := needFraction * in.NeedSec
 			in.Kept = in.Replaces != "" || (in.NearSec >= need && in.NearSec > stats.NearLimitSec) ||
 				(in.VerseSec >= need && in.VerseSec > stats.VerseLimitSec)
 			if !in.Kept {
@@ -199,7 +202,7 @@ func Filter(verses []generic.Verse2, clips map[int64]Clip, stats Stats) ([]gener
 // spareTime returns, for each word of the verse, the time from the end of the previous word (or
 // the start of the clip) to the end of this word, minus the time expected for it.  A last element
 // is the time after the last word to the end of the clip, minus the clip's padding.
-func spareTime(vs generic.Verse2, clip Clip, stats Stats) []float64 {
+func spareTime(vs generic.Verse2, clip clipSpan, stats Stats) []float64 {
 	words := vs.Words
 	result := make([]float64, 0, len(words)+1)
 	hasClip := clip.EndTS > clip.BeginTS && clip.BeginTS <= words[0].BeginTS
@@ -275,14 +278,14 @@ func wordInserts(text []string, asr []string) ([]insertRun, []bool) {
 	return runs, matched
 }
 
-// replacedWord returns a word of the text, missing from the transcript and within ReplaceWindow
+// replacedWord returns a word of the text, missing from the transcript and within replaceWindow
 // words of an insert, that is the same as an inserted word or differs from it by less than
-// MaxReplaceDiff of its chars.  The insert is then a word read in another order, or a misspelled
+// maxReplaceDiff of its chars.  The insert is then a word read in another order, or a misspelled
 // word that the alignment matched to another copy of a word nearby, and not a hallucination.
 // It returns "" when there is none.
 func replacedWord(words []string, text []string, matched []bool, textIndex int) string {
-	lo := max(0, textIndex-len(words)-ReplaceWindow)
-	hi := min(len(text), textIndex+len(words)+ReplaceWindow)
+	lo := max(0, textIndex-len(words)-replaceWindow)
+	hi := min(len(text), textIndex+len(words)+replaceWindow)
 	for t := lo; t < hi; t++ {
 		if matched[t] {
 			continue
@@ -302,7 +305,7 @@ func similarWords(a string, b string) bool {
 	}
 	cnt := diff.Count(diff.CharLevenshtein(a, b))
 	longest := max(utf8.RuneCountInString(a), utf8.RuneCountInString(b))
-	return float64(cnt.ErrorCount()) < MaxReplaceDiff*float64(longest)
+	return float64(cnt.ErrorCount()) < maxReplaceDiff*float64(longest)
 }
 
 // readingSpeed is the median seconds per char of verses of at least 4 words, counting the spaces.

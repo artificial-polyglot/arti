@@ -57,6 +57,8 @@ func DatabaseExists(username string, project string) bool {
 	return doesExist
 }
 
+// DBAdapter is an open database: its connection, its names and path, and the context of the run.
+// Its methods are the queries on the core tables.
 type DBAdapter struct {
 	Ctx          context.Context
 	User         string
@@ -66,7 +68,9 @@ type DBAdapter struct {
 	DB           *sql.DB
 }
 
-// NewerDBAdapter should be used for production
+// NewerDBAdapter opens the run's database for user and project (the dataset name). When isNew, an
+// existing database is removed and a new one created; otherwise the database must exist. Arti
+// uses this for runs.
 func NewerDBAdapter(ctx context.Context, isNew bool, user string, project string) (DBAdapter, *log.Status) {
 	var d DBAdapter
 	d.Ctx = ctx
@@ -102,7 +106,9 @@ func NewerDBAdapter(ctx context.Context, isNew bool, user string, project string
 	return d, nil
 }
 
-// NewDBAdapter should be used for  :memory: and when the database parameter is a path.
+// NewDBAdapter opens the database at a path, or in memory for ":memory:", creating the core tables
+// if they are missing. A name without a folder is taken from FCBH_DATASET_DB. It is used by tests
+// and tools.
 func NewDBAdapter(ctx context.Context, database string) DBAdapter {
 	var databasePath = getDBPath(database)
 	db, err := sql.Open("sqlite", databasePath)
@@ -240,7 +246,8 @@ func createDatabase(db *sql.DB) {
 	execDDL(db, query)
 }
 
-// CopyDatabase copies a database, closes it and return a connection to the copy
+// CopyDatabase copies the database to one named with suffix, closes this one, and returns the
+// copy. The older speech to text methods transcribe into an _audio copy.
 func (d *DBAdapter) CopyDatabase(suffix string) (DBAdapter, *log.Status) {
 	var result DBAdapter
 	ext := filepath.Ext(d.DatabasePath)

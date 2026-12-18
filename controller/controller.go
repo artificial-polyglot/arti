@@ -37,11 +37,13 @@ import (
 	"github.com/artificial-polyglot/arti/utility/model_store"
 )
 
+// OutputFiles is where a job's output files are, and their paths.
 type OutputFiles struct {
 	Directory string
 	FilePaths []string
 }
 
+// Controller runs one job. See the package comment.
 type Controller struct {
 	ctx         context.Context
 	yamlRequest []byte
@@ -52,6 +54,7 @@ type Controller struct {
 	postFiles   *input.PostFiles
 }
 
+// NewController returns a Controller for the request in yamlContent. Nothing runs until ProcessV2.
 func NewController(ctx context.Context, yamlContent []byte) Controller {
 	var c Controller
 	c.ctx = ctx
@@ -61,11 +64,14 @@ func NewController(ctx context.Context, yamlContent []byte) Controller {
 	return c
 }
 
+// SetPostFiles gives the job the files posted with its request to the API server. Their folder is
+// removed when the job ends.
 func (c *Controller) SetPostFiles(postFiles *input.PostFiles) {
 	c.postFiles = postFiles
 }
 
-// Process is deprecated for production, but is a test only convenience method
+// Process runs the job like ProcessV2, and returns only the first output file. It is a
+// convenience for tests, not for production.
 func (c *Controller) Process() (string, *log.Status) {
 	output, status := c.ProcessV2()
 	if status != nil {
@@ -78,7 +84,8 @@ func (c *Controller) Process() (string, *log.Status) {
 	}
 }
 
-// ProcessV2 is the production means to execute the controller
+// ProcessV2 runs the job: every step of the request in order, then the saving of the results and
+// the notifications, whether the job succeeded or failed. It returns the output files.
 func (c *Controller) ProcessV2() (OutputFiles, *log.Status) {
 	var start = time.Now()
 	if c.postFiles != nil {
@@ -349,7 +356,6 @@ func (c *Controller) fetchData() (db.Ident, *log.Status) {
 	client := fetch.NewAPIDBPClient(c.ctx, c.req.BibleId)
 	info, status = client.BibleInfo()
 	if status != nil {
-		c.ident, status = client.UpdateIdent(c.ident, info, c.req)
 		return c.ident, status
 	}
 	client.FindFilesets(&info, c.req.AudioData.BibleBrain, c.req.TextData.BibleBrain, c.req.Testament)

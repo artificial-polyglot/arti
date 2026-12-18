@@ -11,6 +11,8 @@ import (
 	"github.com/artificial-polyglot/arti/utility/s3_datastore"
 )
 
+// Download gets file to tempDir if it is in a bucket, and sets its Directory. A file:// file is
+// used where it is.
 func Download(file *generic.InputFile, ctx context.Context, client s3_datastore.S3Client, tempDir string) *log.Status {
 	var status *log.Status
 	if strings.HasPrefix(file.BaseURL, "file://") {
@@ -36,7 +38,7 @@ func Download(file *generic.InputFile, ctx context.Context, client s3_datastore.
 	}
 }
 
-// DownloadFile is used by Controller to download a database file
+// DownloadDatabaseFile downloads the database at s3Path to filePath.
 func DownloadDatabaseFile(ctx context.Context, s3Path string, filePath string) *log.Status {
 	err := os.MkdirAll(filepath.Dir(filePath), 0o755)
 	if err != nil {
@@ -53,12 +55,15 @@ func DownloadDatabaseFile(ctx context.Context, s3Path string, filePath string) *
 	return client.DownloadFile(bucket, objectKey, filePath)
 }
 
+// DownloadToDBLocation puts the database at dbPath (s3://, file://, or a path, which is moved) into
+// FCBH_DATASET_DB/{username}, where a DBAdapter can open it, and returns its dataset name. The
+// controller uses it for the base dataset of a comparison.
 func DownloadToDBLocation(ctx context.Context, dbPath string, username string) (string, *log.Status) {
 	baseName := filepath.Base(dbPath)
 	fullPath := filepath.Join(os.Getenv("FCBH_DATASET_DB"), username, baseName)
 	var err error
 	if strings.HasPrefix(dbPath, "file://") {
-		err = os.Rename(dbPath[:7], fullPath)
+		err = os.Rename(dbPath[7:], fullPath)
 	} else if strings.HasPrefix(dbPath, "s3://") {
 		status := DownloadDatabaseFile(ctx, dbPath, fullPath)
 		if status != nil {

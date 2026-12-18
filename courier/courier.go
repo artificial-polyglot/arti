@@ -19,6 +19,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 )
 
+// Courier collects what one run saves, and saves and sends it at the end. See the package comment.
 type Courier struct {
 	ctx         context.Context
 	start       time.Time
@@ -34,8 +35,12 @@ type Courier struct {
 	outputKeys  []string
 }
 
+// IsCourierTest, when set, makes a test save and notify as a real run does. Under go test,
+// nothing is saved or sent unless it is set.
 var IsCourierTest = false
 
+// NewCourier returns the Courier of the run whose request is yaml. It takes the username and the
+// dataset name from the request, and the bucket and log file from the environment.
 func NewCourier(ctx context.Context, yaml []byte) Courier {
 	var b Courier
 	b.ctx = ctx
@@ -51,6 +56,7 @@ func NewCourier(ctx context.Context, yaml []byte) Courier {
 	return b
 }
 
+// AddLogFile sets the run's log file, and empties it.
 func (b *Courier) AddLogFile(logPath string) {
 	b.logFile = logPath
 	if !testing.Testing() || IsCourierTest {
@@ -61,10 +67,12 @@ func (b *Courier) AddLogFile(logPath string) {
 	}
 }
 
+// AddDatabase adds a database to save.
 func (b *Courier) AddDatabase(conn db.DBAdapter) {
 	b.databases = append(b.databases, conn.DatabasePath)
 }
 
+// AddOutput adds an output file to save, from the older code, which does not name its report.
 func (b *Courier) AddOutput(outputPath string) {
 	if len(outputPath) > 0 {
 		var out = db.Output{Component: "legacy", Report: "report", FilePath: outputPath}
@@ -72,12 +80,14 @@ func (b *Courier) AddOutput(outputPath string) {
 	}
 }
 
+// AddOutputList adds the output files a module returned.
 func (b *Courier) AddOutputList(output []db.Output) {
 	for _, out := range output {
 		b.outputs = append(b.outputs, out)
 	}
 }
 
+// AddJson writes records as JSON to output's file, and adds the file to save.
 func (b *Courier) AddJson(records any, output db.Output) {
 	jsonData, err := json.MarshalIndent(records, "", "  ")
 	if err != nil {
@@ -109,6 +119,7 @@ func (b *Courier) PersistModel(prefix string, localDir string) *log.Status {
 	return client.PutDirectory(bucket, remotePrefix, localDir)
 }
 
+// GetOutputPaths returns the paths of the output files added so far.
 func (b *Courier) GetOutputPaths() []string {
 	var result []string
 	for _, out := range b.outputs {
@@ -117,6 +128,8 @@ func (b *Courier) GetOutputPaths() []string {
 	return result
 }
 
+// GetOutputByExt returns the paths of the output files that are not databases: the files a
+// success email attaches.
 func (b *Courier) GetOutputByExt() []string {
 	var results []string
 	for _, path := range b.outputs {
@@ -127,6 +140,9 @@ func (b *Courier) GetOutputByExt() []string {
 	return results
 }
 
+// PersistToBucket saves the request, the log, the databases, the output files, the start time,
+// the duration and, when runStatus is an error, the error, as the next run of the dataset in the
+// output bucket. It always returns nil: a failure to save does not change the run's result.
 func (b *Courier) PersistToBucket(runStatus *log.Status) *log.Status {
 	var allStatus []*log.Status
 	if !testing.Testing() || IsCourierTest {
@@ -185,6 +201,8 @@ func (b *Courier) PersistToBucket(runStatus *log.Status) *log.Status {
 	return nil
 }
 
+// ParseYaml returns the value of the top-level key name in yamlContent, read as text without
+// decoding the YAML, or "unknown-" and name when it is missing.
 func ParseYaml(yamlContent string, name string) string {
 	var result string
 	index := strings.Index(yamlContent, name+":")

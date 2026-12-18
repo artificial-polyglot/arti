@@ -1,14 +1,3 @@
-// Package chapter_align finds verse timestamps by forced alignment of a whole chapter's text to its
-// audio with a trained model (training2's model_base), not the base MMS model and uroman that
-// mms_align uses.  It is the timestamps option chapter_align, and it writes the verses' times to
-// the scripts table as mms_align does, so qa_align and the reports use them unchanged.  It does no
-// speech to text.
-//
-// The intended use is a language whose audio cannot be force-aligned with its own text, such as
-// OBT audio, using the model of a related language.  See cmd/speech_to_text/obt_align/SPEC.md.
-//
-// Only verse times are written, not word or char times, so it does not prepare a dataset for
-// training; the model it uses must already exist.
 package chapter_align
 
 import (
@@ -59,6 +48,7 @@ type verse struct {
 	uroman   string
 }
 
+// ChapterAlign aligns each chapter's text with its audio file. See the package comment.
 type ChapterAlign struct {
 	ctx         context.Context
 	conn        db.DBAdapter
@@ -69,6 +59,8 @@ type ChapterAlign struct {
 	py          *stdio_exec.StdioExec
 }
 
+// NewChapterAlign returns a ChapterAlign that uses the model trained from modelBase for
+// datasetName, the request's use_model or its own dataset, in the language lang.
 func NewChapterAlign(ctx context.Context, conn db.DBAdapter, datasetName string, lang string, modelBase string) ChapterAlign {
 	return ChapterAlign{ctx: ctx, conn: conn, datasetName: datasetName, lang: lang, modelBase: modelBase}
 }

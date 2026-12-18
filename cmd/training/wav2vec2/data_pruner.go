@@ -8,7 +8,7 @@ import (
 	log "github.com/artificial-polyglot/arti/logger"
 )
 
-// WordRec
+// wordRec
 // DataPruner reduces the data being trained to exclude data that likely includes errors.
 // The arti program, also called Artificial Polyglot is being used to proof
 // the correctness of audio files, but there is a fundamental problem with this that
@@ -18,17 +18,17 @@ import (
 // The forced alignment is returning a pair of timestamps and a probability of correctness for each
 // character.  I summarize these probabilities of correctness to a geometric mean for each word,
 // and each script line.
-type WordRec struct {
+type wordRec struct {
 	wordId  int64
 	faScore float64
 }
 
-// VerseDataPruner excludes every verse_str '0' line (headings), plus the pctExclude percent
+// verseDataPruner excludes every verse_str '0' line (headings), plus the pctExclude percent
 // of the remaining verses whose weakest word has the lowest fa_score. A verse is only as
 // trustworthy as its worst word, so verses are ranked by the minimum word fa_score.
 // A percentage, rather than a fixed fa_score threshold, is used because fa_scores vary
 // widely by language; a fixed threshold pruned far too many verses in some (e.g. shn).
-func VerseDataPruner(conn db.DBAdapter, pctExclude float64) *log.Status {
+func verseDataPruner(conn db.DBAdapter, pctExclude float64) *log.Status {
 	ctx := conn.Ctx
 	_, err := conn.DB.Exec("DROP TABLE IF EXISTS pruned_data")
 	if err != nil {
@@ -57,7 +57,7 @@ func VerseDataPruner(conn db.DBAdapter, pctExclude float64) *log.Status {
 	return nil
 }
 
-func WordDataPruner(conn db.DBAdapter, pctExclude float64) *log.Status {
+func wordDataPruner(conn db.DBAdapter, pctExclude float64) *log.Status {
 	ctx := conn.Ctx
 	_, err := conn.DB.Exec("DROP TABLE IF EXISTS pruned_data")
 	if err != nil {
@@ -75,8 +75,8 @@ func WordDataPruner(conn db.DBAdapter, pctExclude float64) *log.Status {
 	return status
 }
 
-func selectWords(ctx context.Context, conn db.DBAdapter) ([]WordRec, *log.Status) {
-	var results []WordRec
+func selectWords(ctx context.Context, conn db.DBAdapter) ([]wordRec, *log.Status) {
+	var results []wordRec
 	var query = "SELECT word_id, fa_score FROM words WHERE ttype = 'W'"
 	rows, err := conn.DB.Query(query)
 	if err != nil {
@@ -84,7 +84,7 @@ func selectWords(ctx context.Context, conn db.DBAdapter) ([]WordRec, *log.Status
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var w WordRec
+		var w wordRec
 		err = rows.Scan(&w.wordId, &w.faScore)
 		if err != nil {
 			return results, log.Error(ctx, 500, err, `Error scanning in Select word fa scores`)
@@ -98,7 +98,7 @@ func selectWords(ctx context.Context, conn db.DBAdapter) ([]WordRec, *log.Status
 	return results, nil
 }
 
-func pruneWords(ctx context.Context, conn db.DBAdapter, words []WordRec, pctExcludeWords float64) *log.Status {
+func pruneWords(ctx context.Context, conn db.DBAdapter, words []wordRec, pctExcludeWords float64) *log.Status {
 	sort.Slice(words, func(i, j int) bool {
 		return words[i].faScore < words[j].faScore
 	})

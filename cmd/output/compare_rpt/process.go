@@ -13,11 +13,13 @@ import (
 	"github.com/artificial-polyglot/arti/utility/s3_datastore"
 )
 
+// Process writes the compare report and its other output files for the verses in database, and
+// returns the files. See the package comment for the files.
 func Process(database db.DBAdapter, req request.Request) ([]db.Output, *log.Status) {
 	var output []db.Output
 	ctx := database.Ctx
 
-	records, fileMap, filterResults, status := CompareReport(database, req.LanguageISO, req.STTFilters)
+	records, fileMap, filterResults, status := compareReport(database, req.LanguageISO, req.STTFilters)
 	if status != nil {
 		return output, status
 	}
@@ -34,8 +36,6 @@ func Process(database db.DBAdapter, req request.Request) ([]db.Output, *log.Stat
 	} else {
 		s3.SignAudioFiles(fileMap)
 	}
-
-	status = DebugReport(database, req) // puts output in DATASET_TMP
 
 	jsonBytes, err := json.MarshalIndent(records, "", " ")
 	if err != nil {
@@ -56,10 +56,10 @@ func Process(database db.DBAdapter, req request.Request) ([]db.Output, *log.Stat
 	out = db.Output{Component: "compare_rpt", Report: "proofing_report", FilePath: jsonPath}
 	output = append(output, out)
 
-	report := NewHTMLWriter(database.Ctx, req.DatasetName)
+	report := newHTMLWriter(database.Ctx, req.DatasetName)
 	filePath, status1 := report.WriteReport(records, req.LanguageISO, fileMap)
 	if status1 != nil {
-		return output, status
+		return output, status1
 	}
 	out = db.Output{Component: "compare_rpt", Report: "proofing_report", FilePath: filePath}
 	output = append(output, out)

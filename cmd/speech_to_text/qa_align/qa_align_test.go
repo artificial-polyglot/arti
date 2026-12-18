@@ -27,7 +27,7 @@ func TestQAAlign(t *testing.T) {
 	testament.BuildBookMaps()
 	testament.NT = true
 	testament.OT = true
-	asr := NewQAAlign(ctx, conn, conn.Project, "skn", "", "facebook/mms-1b", testament, false)
+	asr := newQAAlign(ctx, conn, conn.Project, "skn", "", "facebook/mms-1b", testament, false)
 	files, status := input.AWSS3Input(ctx, "s3://arti-input/Kolibugan N1SKNSEC/N1SKNSEC Chapter mp3/*MRK_001_VOX.mp3")
 	if status != nil {
 		t.Fatal(status)

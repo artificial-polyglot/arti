@@ -11,6 +11,9 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 )
 
+// SignAudioURL returns a signed link to the audio filename at baseURL, s3:// or file://.
+//
+// Deprecated: nothing in Arti uses this; it is kept for now and may be removed.
 func (t S3Client) SignAudioURL(baseURL string, filename string) string {
 	if strings.HasPrefix(baseURL, "file://") {
 		baseURL = baseURL[7:]
@@ -32,6 +35,8 @@ func (t S3Client) SignAudioURL(baseURL string, filename string) string {
 	return filepath.Join(baseURL, filename)
 }
 
+// SignS3AudioURL returns a link to the audio object key in bucket, signed to be valid for 7 days,
+// or "" if it cannot be signed.
 func (t S3Client) SignS3AudioURL(bucket string, objectKey string) string {
 	ps := s3.NewPresignClient(t.Client)
 	signed, err := ps.PresignGetObject(t.ctx, &s3.GetObjectInput{
@@ -41,11 +46,13 @@ func (t S3Client) SignS3AudioURL(bucket string, objectKey string) string {
 		ResponseContentDisposition: aws.String("inline"),
 	}, s3.WithPresignExpires(time.Hour*24*7))
 	if err != nil {
-		log.Warn(t.ctx, "Unable to create presigned URL for", bucket, objectKey)
+		log.Warn(t.ctx, "Unable to create presigned URL for", bucket, objectKey, err)
+		return ""
 	}
 	return signed.URL
 }
 
+// SignAudioFiles sets the SignedURL of each audio file in files.
 func (t S3Client) SignAudioFiles(files map[string]generic.AudioFile) {
 	for key, file := range files {
 		file.SignedURL = t.SignS3AudioURL(file.Bucket, file.ObjectKey)

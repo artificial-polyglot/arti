@@ -11,11 +11,11 @@ import (
 // not as one clip.  The model is trained on phrases, and when it hears a whole verse it sometimes
 // drops a phrase; the training validation's "Verse with Gaps" CER shows that these pieces avoid it.
 // The pieces cover the whole verse, so no audio is left out: a gap between phrases shorter than
-// GapPieceSec is split at its middle, each phrase taking half, and a longer gap is a piece of its
+// gapPieceSec is split at its middle, each phrase taking half, and a longer gap is a piece of its
 // own with no text, so that anything said in it is transcribed.  This is the same cut as
 // cutWithGaps in cmd/training/wav2vec2/validation.py.
 
-const GapPieceSec = 1.0
+const gapPieceSec = 1.0
 
 // piece is one span of a verse's audio and the text expected in it.
 type piece struct {
@@ -74,7 +74,7 @@ func cutWithGaps(verseBegin, verseEnd float64, phrases []piece) []piece {
 		if i > 0 {
 			prevEnd := phrases[i-1].EndTS
 			gap := p.BeginTS - prevEnd
-			if gap >= GapPieceSec {
+			if gap >= gapPieceSec {
 				pieces = append(pieces, piece{BeginTS: prevEnd, EndTS: p.BeginTS})
 			} else if gap > 0 {
 				middle := (prevEnd + p.BeginTS) / 2
@@ -136,8 +136,8 @@ func groupByVerse(clips []db.Audio) [][]db.Audio {
 // times, which are relative to the piece, are made relative to verseBegin.  The space that joins
 // two transcripts gets a transcript char too, timed from the end of one piece's last char to the
 // start of the next one's first, with score 0 (probability 1), since the model did not produce it.
-func mergePieceResults(verseBegin float64, clips []db.Audio, results []QAAlignResult) QAAlignResult {
-	var merged QAAlignResult
+func mergePieceResults(verseBegin float64, clips []db.Audio, results []qaAlignResult) qaAlignResult {
+	var merged qaAlignResult
 	var transcripts []string
 	for i, r := range results {
 		offset := clips[i].BeginTS - verseBegin
@@ -145,7 +145,7 @@ func mergePieceResults(verseBegin float64, clips []db.Audio, results []QAAlignRe
 			if len(transcripts) > 0 && len(merged.TranscriptChars) > 0 && len(r.TranscriptChars) > 0 {
 				last := merged.TranscriptChars[len(merged.TranscriptChars)-1]
 				merged.TranscriptChars = append(merged.TranscriptChars,
-					CharResult{Char: " ", Start: last.End, End: r.TranscriptChars[0].Start + offset})
+					charResult{Char: " ", Start: last.End, End: r.TranscriptChars[0].Start + offset})
 			}
 			transcripts = append(transcripts, t)
 			for _, c := range r.TranscriptChars {

@@ -17,7 +17,10 @@ func IsSpace(r rune) bool {
 // isIgnorable reports whether r is an invisible format character that carries no
 // spelling: bidi marks and embeddings, soft hyphen, word joiner, BOM/ZWNBSP.
 // These are dropped before tokenizing, so they never become part of a word or
-// of the training vocabulary.
+// of the training vocabulary. This includes the zero width joiner and non-joiner:
+// they change how a word is drawn, as in Persian, Hindi and Malayalam, but not how
+// it sounds, so a model could not learn when to write them, and the compare report
+// would show every one as a difference.
 func isIgnorable(r rune) bool {
 	switch {
 	case r == '\u00AD':

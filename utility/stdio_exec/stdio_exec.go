@@ -13,6 +13,7 @@ import (
 	log "github.com/artificial-polyglot/arti/logger"
 )
 
+// StdioExec is a running program that takes one line of input and answers with one line.
 type StdioExec struct {
 	ctx       context.Context
 	command   string
@@ -28,6 +29,7 @@ type StdioExec struct {
 	errMutex  sync.Mutex
 }
 
+// NewStdioExec starts command with args, and keeps it running.
 func NewStdioExec(ctx context.Context, command string, args ...string) (*StdioExec, *log.Status) {
 	var stdio StdioExec
 	stdio.ctx = ctx
@@ -86,6 +88,7 @@ func (s *StdioExec) getPythonErr() *log.Status {
 	return s.pythonErr
 }
 
+// Process writes input, with a newline, to the program, and returns the line it answers.
 func (s *StdioExec) Process(input string) (string, *log.Status) {
 	var result string
 	pyErr := s.getPythonErr()
@@ -125,6 +128,10 @@ func (s *StdioExec) Process(input string) (string, *log.Status) {
 	return result, nil
 }
 
+// ProcessBytes writes input as its length (4 bytes, big-endian) followed by its bytes, and returns
+// the line the program answers. It is for input that may hold newlines.
+//
+// Deprecated: nothing in Arti uses this; it is kept for now and may be removed.
 func (s *StdioExec) ProcessBytes(input []byte) (string, *log.Status) {
 	var result string
 	pyErr := s.getPythonErr()
@@ -157,6 +164,7 @@ func (s *StdioExec) ProcessBytes(input []byte) (string, *log.Status) {
 	return result, nil
 }
 
+// Close ends the program by closing its input, and waits for it to exit.
 func (s *StdioExec) Close() {
 	if s.writer != nil {
 		_ = s.writer.Flush()

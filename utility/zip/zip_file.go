@@ -9,6 +9,9 @@ import (
 	"strings"
 )
 
+// ZipFiles compresses the files at sources into one .zip file, beside the first of them and named
+// after it, and returns its path and size in bytes. Each file is stored by its name alone, without
+// its folder. It is an error if sources is empty.
 func ZipFiles(sources []string) (string, int64, error) {
 	if len(sources) == 0 {
 		return "", 0, fmt.Errorf("no files to zip")

@@ -8,6 +8,8 @@ import (
 	"github.com/artificial-polyglot/arti/utility/diff"
 )
 
+// Pair is a verse's text (Base) and its transcript (Comp), with the differences between them, as
+// the compare report shows them.
 type Pair struct {
 	Ref       VerseRef `json:"ref"`
 	ScriptNum string   `json:"script_num"`
@@ -23,17 +25,21 @@ type Pair struct {
 	KaraokeHTML string `json:"-"`
 }
 
+// PairText is one side of a Pair: its text and romanized text.
 type PairText struct {
 	ScriptId int64  `json:"script_id"`
 	Text     string `json:"text"`
 	Uroman   string `json:"uroman"`
 }
 
+// PairDiff is the differences between the two sides of a Pair, and the HTML that shows them.
 type PairDiff struct {
 	Diffs []diff.Diff `json:"diffs"`
 	HTML  string      `json:"html"`
 }
 
+// Inserts returns the number of characters in the transcript that are not in the text. Headings
+// (verse 0) count as none.
 func (p *Pair) Inserts() int {
 	var inserts int
 	if p.Ref.VerseStr != "0" {
@@ -46,6 +52,8 @@ func (p *Pair) Inserts() int {
 	return inserts
 }
 
+// Deletes returns the number of characters in the text that are not in the transcript. Headings
+// (verse 0) count as none.
 func (p *Pair) Deletes() int {
 	var deletes int
 	if p.Ref.VerseStr != "0" {
@@ -91,6 +99,8 @@ func countNonSpace(s string) int {
 
 // LargestLengthTest returns the longest run of inserted/deleted chars. A single
 // equal char between changes does not break the run, and is not counted.
+//
+// Deprecated: nothing in Arti uses this; it is kept for now and may be removed.
 func (p *Pair) LargestLengthTest() int {
 	var result int
 	var run strings.Builder
@@ -112,6 +122,10 @@ func (p *Pair) LargestLengthTest() int {
 	return result
 }
 
+// ErrorPct returns inserts plus deletes as a percentage of the average romanized length of the two
+// sides.
+//
+// Deprecated: nothing in Arti uses this; it is kept for now and may be removed.
 func (p *Pair) ErrorPct(inserts int, deletes int) float64 {
 	avgLen := float64(len(p.Base.Uroman)+len(p.Comp.Uroman)) / 2.0
 	return float64((inserts+deletes)*100) / avgLen

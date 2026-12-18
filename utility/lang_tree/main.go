@@ -1,11 +1,22 @@
+// Command lang_tree finds the closest related language that an AI tool supports (see package
+// search).
+//
+// Usage:
+//
+//	lang_tree [-v] <iso-code> <ai-tool>
+//
+// iso-code is an ISO 639-3 or ISO 639-1 code. ai-tool is one of espeak, mms_asr, mms_lid,
+// mms_tts, whisper or omni_asr. It prints the related languages and their distance in the tree;
+// with -v, every detail of each language, as JSON.
 package main
 
 import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/artificial-polyglot/arti/utility/lang_tree/search"
 	"os"
+
+	"github.com/artificial-polyglot/arti/utility/lang_tree/search"
 )
 
 func main() {

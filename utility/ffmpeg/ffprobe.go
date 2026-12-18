@@ -29,6 +29,7 @@ type probeFormat struct {
 	ProbeScore     int    `json:"probe_score"`
 }
 
+// GetAudioDuration returns the length in seconds of the audio file filename in directory.
 func GetAudioDuration(ctx context.Context, directory string, filename string) (float64, *log.Status) {
 	var result float64
 	probeData, status := getProbeData(ctx, directory, filename)

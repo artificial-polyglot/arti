@@ -13,8 +13,7 @@ import (
 	"github.com/artificial-polyglot/arti/utility/safe"
 )
 
-// This program will read Excel data and load the audio_scripts table
-
+// ScriptReader reads script spreadsheets into the scripts table. See the package comment.
 type ScriptReader struct {
 	ctx       context.Context
 	db        db.DBAdapter
@@ -22,6 +21,8 @@ type ScriptReader struct {
 	col       request.SheetColumns
 }
 
+// NewScriptReader returns a ScriptReader for the books of testament. col gives the columns of a
+// spreadsheet whose headings cannot be found; when it is not set, the headings are used.
 func NewScriptReader(db db.DBAdapter, testament request.Testament,
 	col request.SheetColumns) ScriptReader {
 	var d ScriptReader
@@ -32,6 +33,7 @@ func NewScriptReader(db db.DBAdapter, testament request.Testament,
 	return d
 }
 
+// ProcessFiles reads each file. Only the last file's error is returned.
 func (r ScriptReader) ProcessFiles(files []generic.InputFile) *log.Status {
 	var status *log.Status
 	for _, file := range files {
@@ -40,6 +42,7 @@ func (r ScriptReader) ProcessFiles(files []generic.InputFile) *log.Status {
 	return status
 }
 
+// Read reads one spreadsheet and inserts its scripts.
 func (r ScriptReader) Read(filePath string) *log.Status {
 	var status *log.Status
 	rows, err := readSheet(filePath)

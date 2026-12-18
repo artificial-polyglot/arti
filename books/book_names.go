@@ -6,6 +6,9 @@ import (
 	log "github.com/artificial-polyglot/arti/logger"
 )
 
+// USFMBookId returns the USFM code of a book name as Bible Brain's version 2 audio file names give
+// it: English, such as 1Samuel or SongofSongs, or Spanish, Portuguese, French, Indonesian or
+// Maasina Fulfulde, and the nonstandard Spanish codes. An unknown name is logged, and "" returned.
 func USFMBookId(ctx context.Context, bookName string) string {
 	var books = map[string]string{
 		`Genesis`:        `GEN`,

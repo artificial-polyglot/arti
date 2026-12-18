@@ -6,6 +6,8 @@ import (
 	"github.com/artificial-polyglot/arti/request"
 )
 
+// InputFile is one text or audio file of a request: where it is, and what its name says it holds.
+// BaseURL is where it came from, s3:// or file://.
 type InputFile struct {
 	MediaId    string
 	MediaType  request.MediaType
@@ -23,6 +25,7 @@ type InputFile struct {
 	BaseURL    string
 }
 
+// FilePath returns the file's local path.
 func (i *InputFile) FilePath() string {
 	return filepath.Join(i.Directory, i.Filename)
 }

@@ -15,8 +15,9 @@ import (
 
 // https://aws.github.io/aws-sdk-go-v2/docs/
 
-// AWSS3Input is given a path prefix, that it uses to identify files.
-// Saves each file found to disk, and returns an array of input files
+// AWSS3Input lists the files in the bucket folder of path that match its glob, such as
+// s3://Input/MyFolder/audio/*.mp3, downloads them to the same folder under FCBH_DATASET_FILES,
+// and returns them.
 func AWSS3Input(ctx context.Context, path string) ([]generic.InputFile, *log.Status) {
 	var files []generic.InputFile
 	var status *log.Status

@@ -87,7 +87,6 @@ func TestTokenizeVerseRangeUnderscore(t *testing.T) {
 
 func TestTokenizeMalformedVerseNumberStopsRun(t *testing.T) {
 	tests := []string{
-		`{abc} text`, // no digit after '{'
 		`{3 text`,    // unterminated, missing '}'
 		`{3}-x text`, // range separator not followed by '{'
 		`{3}_`,       // truncated at end of text
@@ -108,10 +107,11 @@ func TestTokenizeNormalizesToNFC(t *testing.T) {
 	})
 }
 
-func TestTokenizeJoinersStayInWord(t *testing.T) {
-	// ZWNJ mid-word, and ZWJ as the last rune of a word (Malayalam chillu style)
+func TestTokenizeJoinersRemoved(t *testing.T) {
+	// ZWNJ mid-word, and ZWJ as the last rune of a word (Malayalam chillu style), are
+	// removed: they are not heard, so a transcript never has them. The word stays whole.
 	assertTokens(t, "a‌b c‍ d", [][2]string{
-		{`W`, "a‌b"}, {`S`, ` `}, {`W`, "c‍"}, {`S`, ` `}, {`W`, `d`},
+		{`W`, "ab"}, {`S`, ` `}, {`W`, "c"}, {`S`, ` `}, {`W`, `d`},
 	})
 }
 

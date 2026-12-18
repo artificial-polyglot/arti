@@ -117,7 +117,7 @@ func TestPhrasePruners(t *testing.T) {
 	addScript(3, "2")
 	addWord(3, 1, "W", 12, 13, 0.7)
 	addWord(3, 2, "W", 15, 16, 0.7) // 2 seconds of silence within a phrase
-	status := PreparePhrases(conn)
+	status := preparePhrases(conn)
 	if status != nil {
 		t.Fatal(status)
 	}
@@ -137,7 +137,7 @@ func TestPhrasePruners(t *testing.T) {
 		}
 		return ids
 	}
-	status = PhraseDataPruner(conn, 34)
+	status = phraseDataPruner(conn, 34)
 	if status != nil {
 		t.Fatal(status)
 	}
@@ -147,7 +147,7 @@ func TestPhrasePruners(t *testing.T) {
 	if len(got) != 2 || got[0] != "0.1" || got[1] != "1.1" {
 		t.Errorf("expected heading and lowest phrase of the other 3 pruned, got %v", got)
 	}
-	status = PhraseSilencePruner(conn, 1)
+	status = phraseSilencePruner(conn, 1)
 	if status != nil {
 		t.Fatal(status)
 	}

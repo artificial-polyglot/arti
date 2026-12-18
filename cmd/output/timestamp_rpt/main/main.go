@@ -1,3 +1,11 @@
+// Command timestamp_rpt writes Arti's timestamp data on its own, outside the controller. It
+// takes a request as YAML text, and the run's database must already hold qa_align's results.
+//
+// Usage:
+//
+//	timestamp_rpt "$(cat request.yaml)"
+//
+// See package [github.com/artificial-polyglot/arti/cmd/output/timestamp_rpt] for what it writes.
 package main
 
 import (

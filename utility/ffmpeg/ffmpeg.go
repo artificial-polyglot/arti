@@ -18,7 +18,8 @@ import (
 	ffmpeg "github.com/u2takey/ffmpeg-go"
 )
 
-// ChopByTimestamp uses timestamps to chop timestamps into files, and puts the filenames in timestamp record.
+// ChopByTimestamp cuts inputFile into one file in tempDir for each record of timestamps that has
+// times, in one run of ffmpeg, and returns those records with AudioVerseWav set to their files.
 func ChopByTimestamp(ctx context.Context, tempDir string, inputFile string, timestamps []db.Audio) ([]db.Audio, *log.Status) {
 	// ffmpeg -i input.wav -ss 00:00:03 -to 00:00:04 -c copy output.wav
 	var results []db.Audio
@@ -74,6 +75,8 @@ func ChopOneSegment(ctx context.Context, tempDir string, inputFile string, begin
 	return outputFile, nil
 }
 
+// ConvertMp3ToWav converts inputFile to a WAV file in tempDir, with the same name: 16-bit samples,
+// 16 kHz, one channel. If that file already exists, it is returned as it is.
 func ConvertMp3ToWav(ctx context.Context, tempDir string, inputFile string) (string, *log.Status) {
 	// ffmpeg -i input.mp3 -acodec pcm_s16le -ar 16000 -ac 1 output.wav
 	var outputPath string

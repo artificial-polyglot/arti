@@ -1,3 +1,12 @@
+// Command proofing_rpt writes Arti's proofing report on its own, outside the controller. The
+// proofing report is a work in progress, and the compare report is preferred. It takes a request
+// as YAML text, and the run's database must already hold the speech to text results.
+//
+// Usage:
+//
+//	proofing_rpt "$(cat request.yaml)"
+//
+// See package [github.com/artificial-polyglot/arti/cmd/output/proofing_rpt] for what it writes.
 package main
 
 import (

@@ -20,7 +20,7 @@ import (
 	"github.com/artificial-polyglot/arti/utility/stdio_exec"
 )
 
-type FARequest struct {
+type faRequest struct {
 	ScriptId      int64   `json:"script_id"`
 	AudioPath     string  `json:"audio"`
 	BeginTS       float64 `json:"begin_ts"`
@@ -29,7 +29,7 @@ type FARequest struct {
 	ReferenceText string  `json:"text"`
 }
 
-type QAAlign struct {
+type qaAlign struct {
 	ctx         context.Context
 	conn        db.DBAdapter
 	datasetName string
@@ -42,9 +42,9 @@ type QAAlign struct {
 	mmsAsrPy    *stdio_exec.StdioExec
 }
 
-func NewQAAlign(ctx context.Context, conn db.DBAdapter, datasetName string, lang string, sttLang string,
-	modelType string, testament request.Testament, phrases bool) QAAlign {
-	var a QAAlign
+func newQAAlign(ctx context.Context, conn db.DBAdapter, datasetName string, lang string, sttLang string,
+	modelType string, testament request.Testament, phrases bool) qaAlign {
+	var a qaAlign
 	a.ctx = ctx
 	a.conn = conn
 	a.datasetName = datasetName
@@ -57,7 +57,7 @@ func NewQAAlign(ctx context.Context, conn db.DBAdapter, datasetName string, lang
 }
 
 // ProcessFiles will perform Auto Speech Recognition on these files
-func (a *QAAlign) ProcessFiles() *log.Status {
+func (a *qaAlign) ProcessFiles() *log.Status {
 	var status *log.Status
 	var lang = a.lang
 	if a.sttLang != "" {
@@ -144,7 +144,7 @@ func audioDirectory(file generic.InputFile) string {
 
 // pruneBooks restricts files to those selected by a.testament, matching the
 // filtering done by precheck.pruneBooksByRequest for other request types.
-func (a *QAAlign) pruneBooks(files []generic.InputFile) []generic.InputFile {
+func (a *qaAlign) pruneBooks(files []generic.InputFile) []generic.InputFile {
 	var results []generic.InputFile
 	for _, f := range files {
 		if a.testament.Has(f.Testament, f.BookId) || f.BookId == "" {
@@ -154,7 +154,7 @@ func (a *QAAlign) pruneBooks(files []generic.InputFile) []generic.InputFile {
 	return results
 }
 
-func (a *QAAlign) processFile(file generic.InputFile) *log.Status {
+func (a *qaAlign) processFile(file generic.InputFile) *log.Status {
 	var status *log.Status
 	log.Info(a.ctx, "QA_Align", file.BookId, file.Chapter)
 	// The chapter's mp3 and its wav are kept beside the files downloaded at the start of the run,
@@ -206,7 +206,7 @@ func (a *QAAlign) processFile(file generic.InputFile) *log.Status {
 		audioFiles = clips
 	}
 	cut := file.ScriptLine == "" // a script line's file is the whole clip
-	verses := FilterLongClips(a.ctx, groupByVerse(audioFiles))
+	verses := filterLongClips(a.ctx, groupByVerse(audioFiles))
 	var chapterClips []db.Audio
 	for _, clips := range verses {
 		chapterClips = append(chapterClips, clips...)
@@ -226,7 +226,7 @@ func (a *QAAlign) processFile(file generic.InputFile) *log.Status {
 		//log.Info(a.ctx, ts.BookId, ts.ChapterNum, ts.VerseStr, "sid:", ts.ScriptId, "pieces:", len(clips))
 		verseResults := results[next : next+len(clips)]
 		next += len(clips)
-		request := FARequest{ScriptId: ts.ScriptId, BeginTS: ts.BeginTS}
+		request := faRequest{ScriptId: ts.ScriptId, BeginTS: ts.BeginTS}
 		status = processAlignResult(a.conn, request, mergePieceResults(ts.BeginTS, clips, verseResults))
 		if status != nil {
 			return status
@@ -235,19 +235,19 @@ func (a *QAAlign) processFile(file generic.InputFile) *log.Status {
 	return nil
 }
 
-// FAChapter is one request to qa_align.py: all the clips of a chapter, which it transcribes in
+// faChapter is one request to qa_align.py: all the clips of a chapter, which it transcribes in
 // batches, returning one result per clip in the same order.
-type FAChapter struct {
-	Clips []FARequest `json:"clips"`
+type faChapter struct {
+	Clips []faRequest `json:"clips"`
 }
 
 // transcribe sends the clips and their texts to qa_align.py, which returns for each clip the ASR
 // transcript and the forced alignment of the text, with char times relative to the start of the clip.
-func (a *QAAlign) transcribe(clips []db.Audio, cut bool) ([]QAAlignResult, *log.Status) {
-	var results []QAAlignResult
-	var chapter FAChapter
+func (a *qaAlign) transcribe(clips []db.Audio, cut bool) ([]qaAlignResult, *log.Status) {
+	var results []qaAlignResult
+	var chapter faChapter
 	for _, clip := range clips {
-		var request FARequest
+		var request faRequest
 		request.ScriptId = clip.ScriptId
 		request.AudioPath = clip.AudioVerseWav
 		request.BeginTS = clip.BeginTS
@@ -274,7 +274,7 @@ func (a *QAAlign) transcribe(clips []db.Audio, cut bool) ([]QAAlignResult, *log.
 	return results, nil
 }
 
-func (a *QAAlign) selectScriptLine(scriptLine string) (db.Audio, *log.Status) {
+func (a *qaAlign) selectScriptLine(scriptLine string) (db.Audio, *log.Status) {
 	var rec db.Audio
 	var query = `SELECT s.script_id, s.book_id, s.chapter_num, s.audio_file, s.script_begin_ts, s.script_end_ts,
 			GROUP_CONCAT(w.word, ' ' ORDER BY w.word_id) AS text
@@ -290,11 +290,11 @@ func (a *QAAlign) selectScriptLine(scriptLine string) (db.Audio, *log.Status) {
 	return rec, nil
 }
 
-// FilterLongClips removes verses that have a clip longer than 20 seconds.  verses holds the clips
+// filterLongClips removes verses that have a clip longer than 20 seconds.  verses holds the clips
 // of each verse: one clip when it is transcribed whole, which removes 10% of the verses, or its
 // pieces with qa_align_phrases, which removes few.  This should NOT be done with production use.
 // But, for testing, it enables speech to text processes to be run on a Mac using the MPS GPU.
-func FilterLongClips(ctx context.Context, verses [][]db.Audio) [][]db.Audio {
+func filterLongClips(ctx context.Context, verses [][]db.Audio) [][]db.Audio {
 	const mpsMaxClipSec = 20.0
 	if runtime.GOOS == "darwin" && runtime.GOARCH == "arm64" {
 		var kept [][]db.Audio

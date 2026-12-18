@@ -31,7 +31,7 @@ func pairDataset() []generic.Verse2 {
 }
 
 func TestFindCharPairs(t *testing.T) {
-	pairs := FindCharPairs(pairDataset(), DefaultPairRate)
+	pairs := findCharPairs(pairDataset(), defaultPairRate)
 	ou, ok := pairs['o']['u']
 	if !ok || ou.Count != 5 || ou.CharCount != 23 {
 		t.Fatalf("expected o→u 5 of 23, got %+v (all: %v)", ou, pairs)
@@ -39,14 +39,14 @@ func TestFindCharPairs(t *testing.T) {
 	if _, ok := pairs['e']['i']; ok {
 		t.Error("e→i is seen once, which is too rare to be a pair")
 	}
-	if pairs = FindCharPairs(pairDataset(), 25.0); len(pairs) != 0 {
+	if pairs = findCharPairs(pairDataset(), 25.0); len(pairs) != 0 {
 		t.Errorf("o→u at 21.7%% should not pass a rate of 25%%: %v", pairs)
 	}
 }
 
 func TestFilterCharPairs(t *testing.T) {
 	verses := pairDataset()
-	result, changes := FilterCharPairs(verses, DefaultPairRate)
+	result, changes := filterCharPairs(verses, defaultPairRate)
 	want := []string{"tolo moto bobo", "koto loko", "oooo oooo", "sopo nimo", "kopa xego"}
 	for i, vs := range result {
 		if vs.ASRText != want[i] {
@@ -72,7 +72,7 @@ func TestFilterCharPairsIgnorable(t *testing.T) {
 		textVerse(1, "কম"+virama+" বল", "কম বল"),
 		textVerse(2, "কম বল", "কম বল"+virama),
 	}
-	result, changes := FilterCharPairs(verses, DefaultPairRate)
+	result, changes := filterCharPairs(verses, defaultPairRate)
 	if result[0].ASRText != "কম"+virama+" বল" || result[1].ASRText != "কম বল" {
 		t.Errorf("got %q and %q", result[0].ASRText, result[1].ASRText)
 	}
@@ -86,7 +86,7 @@ func TestFilterCharPairsIgnorable(t *testing.T) {
 func TestSameAsCharFilter1(t *testing.T) {
 	verses := append(readFixture(t).Verses, pairDataset()...)
 	charFilter := proofing_rpt.NewCharFilter1(verses)
-	result, _ := FilterCharPairs(verses, DefaultPairRate)
+	result, _ := filterCharPairs(verses, defaultPairRate)
 	for i, vs := range verses {
 		diffs := charFilter.DiffFilter(diff.DiffReplace(vs.Text(), vs.ASRText))
 		var want strings.Builder
@@ -112,19 +112,19 @@ func TestRulesAtAnyFrequency(t *testing.T) {
 	cases := []struct {
 		name, text, asr, want, rule string
 	}{
-		{"accented letter", "café noir", "cafe noir", "café noir", RuleDiacritic},
-		{"different accent", "café noir", "cafè noir", "café noir", RuleDiacritic},
-		{"decomposed accent", "cafe" + acute + " noir", "cafe noir", "cafe" + acute + " noir", RuleDiacritic},
-		{"nukta", "পড" + nukta + "া বই", "পডা বই", "পড" + nukta + "া বই", RuleDiacritic},
-		{"composed nukta", "প" + string(rune(0x09DC)) + "া বই", "পডা বই", "প" + string(rune(0x09DC)) + "া বই", RuleDiacritic},
-		{"long and short i", "নদী বই", "নদি বই", "নদী বই", RuleVowel},
-		{"long and short u", "ভূত বই", "ভুত বই", "ভূত বই", RuleVowel},
+		{"accented letter", "café noir", "cafe noir", "café noir", ruleDiacritic},
+		{"different accent", "café noir", "cafè noir", "café noir", ruleDiacritic},
+		{"decomposed accent", "cafe" + acute + " noir", "cafe noir", "cafe" + acute + " noir", ruleDiacritic},
+		{"nukta", "পড" + nukta + "া বই", "পডা বই", "পড" + nukta + "া বই", ruleDiacritic},
+		{"composed nukta", "প" + string(rune(0x09DC)) + "া বই", "পডা বই", "প" + string(rune(0x09DC)) + "া বই", ruleDiacritic},
+		{"long and short i", "নদী বই", "নদি বই", "নদী বই", ruleVowel},
+		{"long and short u", "ভূত বই", "ভুত বই", "ভূত বই", ruleVowel},
 		{"vowel sign is not a diacritic", "কুল বই", "কল বই", "কল বই", ""},
 		{"candrabindu is not a diacritic", "চাঁদ বই", "চাদ বই", "চাদ বই", ""},
 		{"other letters", "café noir", "cafa noir", "cafa noir", ""},
 	}
 	for _, c := range cases {
-		result, changes := FilterCharPairs([]generic.Verse2{textVerse(1, c.text, c.asr)}, DefaultPairRate)
+		result, changes := filterCharPairs([]generic.Verse2{textVerse(1, c.text, c.asr)}, defaultPairRate)
 		if result[0].ASRText != c.want {
 			t.Errorf("%s: got %q, want %q", c.name, result[0].ASRText, c.want)
 		}

@@ -11,6 +11,8 @@ import (
 	log "github.com/artificial-polyglot/arti/logger"
 )
 
+// AudioFile is the audio of one chapter, as a report plays it: its bucket and key, and the URL the
+// viewer serves it from. SignedURL is filled in by the viewer.
 type AudioFile struct {
 	BookId      string `json:"book_id"`
 	Chapter     int    `json:"chapter"`
@@ -20,6 +22,7 @@ type AudioFile struct {
 	SignedURL   string `json:"signed_url"`
 }
 
+// NewAudioFile returns the AudioFile of a chapter, from the file's BaseURL and name.
 func NewAudioFile(bookId string, chapter int, baseURL string, filename string) AudioFile {
 	var file AudioFile
 	file.BookId = bookId
@@ -50,6 +53,8 @@ func (f *AudioFile) internalBucketName(bucket string) string {
 	}
 }
 
+// OutputAudioFiles writes files, in book and chapter order, as audio_file_urls.json in a new
+// temporary folder, and returns its path.
 func OutputAudioFiles(ctx context.Context, files map[string]AudioFile) (string, *log.Status) {
 	var slice = make([]AudioFile, 0, len(files))
 	for _, val := range files {

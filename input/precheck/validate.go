@@ -21,35 +21,11 @@ import (
 // directory to (see the drop handler in web-cloudflare/runner); arti replaces it with the bucket.
 const artiInputBucket = "s3://Input/"
 
-// ValidateFilesWASM takes the relative file paths found in a dropped
-// directory (root directory name included as the prefix, matching what
-// gets uploaded to the arti-input bucket), JSON-encoded as an array of
-// strings (parsed by parseJSONStringArray below rather than
-// encoding/json+reflect, to keep the WASM build's binary size down - see
-// json_map.go in request/validate for the same pattern). An earlier
-// version NUL-joined the paths instead; that was dropped after confirming
-// (via a real browser session vs. an identical wasm binary run under
-// Node) that an embedded NUL byte in the JS string does not reliably
-// survive the syscall/js crossing in at least one real browser, even
-// though it round-trips fine through pure JS join/split on the JS side.
-// JSON's \uXXXX-style escaping avoids embedding any raw control byte in
-// the string that crosses the boundary. isSFM selects which text format
-// to look for (.sfm files when true, .usx when false), mirroring the
-// form's text_format_sfm/text_format_usx radio choice.
-//
-// It checks that each filename is recognized - setMediaType identifies
-// the media type from its name/extension, and parseFilenames confirms the
-// naming convention parses (book id, chapter, etc.) - without looking at
-// file contents, using req.Testament to prune books the request didn't
-// ask for. On success it writes a glob pattern covering the matched files
-// (e.g. s3://Input/MyFolder/audio/*.mp3) into req.AudioData.AWSS3
-// and req.TextData.AWSS3; the full InputFile-level processing this
-// package also does (unzip, setMediaType, parseFilenames) happens again
-// for real once the files are uploaded and the server picks up the
-// request.
-//
-// Returns one message per problem file; an empty slice means every file
-// in the tree was understood.
+// ValidateFilesWASM checks the names of the files in a folder dropped on the web page, before
+// they are uploaded. filePaths are their paths within the folder. It picks the text files (.usx,
+// or .sfm and .usfm; isSFM decides a tie) and the audio files (.mp3, or .wav if there are more),
+// and checks each set with ValidateFiles. It returns one message for each problem, and none when
+// every name was understood. Package validate calls it, in WebAssembly.
 func ValidateFilesWASM(req request.Request, filePaths []string, isSFM bool) []string {
 	if len(filePaths) == 0 {
 		return []string{"There are no upload files to process."}
@@ -180,6 +156,8 @@ func parseJSONStringArray(s string) []string {
 	return result
 }
 */
+// ValidateFiles unzips a single .zip file, sets the kind of each file and parses its name, and
+// leaves out books outside testament. See the package comment.
 func ValidateFiles(ctx context.Context, testament request.Testament, files []generic.InputFile) ([]generic.InputFile, *log.Status) {
 	var status *log.Status
 	files, status = unzip(ctx, files)
@@ -498,6 +476,8 @@ func findAudioBookId(parts []string) (string, int, error) {
 	return "", 0, errors.New("No valid book code on filename " + strings.Join(parts, "_"))
 }
 
+// IsBookId returns code as a standard book code, correcting a known variant such as PSM to PSA,
+// or "" if it is not a book code.
 func IsBookId(code string) string { //(string, int, int) {
 	corrected, found := corrections[code]
 	if found {

@@ -26,14 +26,15 @@ type SpaceHyphenChange struct {
 	ASR      string // the transcript's version
 }
 
+// Reason returns the change. It is written as one line, for logs and tests.
 func (c SpaceHyphenChange) Reason() string {
 	return "[" + c.ASR + "] -> [" + c.Text + "]: spaces and hyphens"
 }
 
-// FilterSpaceHyphen returns a copy of verses with the spaces and hyphens of each ASRText changed to
+// filterSpaceHyphen returns a copy of verses with the spaces and hyphens of each ASRText changed to
 // the text's, where they are the only difference, and every change made.  verses must have ASR
 // transcripts, as proofing_rpt.AddASRTranscript returns them.
-func FilterSpaceHyphen(verses []generic.Verse2) ([]generic.Verse2, []SpaceHyphenChange) {
+func filterSpaceHyphen(verses []generic.Verse2) ([]generic.Verse2, []SpaceHyphenChange) {
 	result := make([]generic.Verse2, len(verses))
 	var changes []SpaceHyphenChange
 	for i, vs := range verses {

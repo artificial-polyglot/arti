@@ -13,8 +13,8 @@ import (
 	log "github.com/artificial-polyglot/arti/logger"
 )
 
-// USFMParser decodes USFM text into scripts.  read.USFMParser reads the files and stores the
-// scripts in the database; the WASM validator calls USFMDecodeBytes.
+// USFMParser decodes USFM text into scripts. read.USFMParser reads the files and stores the
+// scripts in the database; the web page calls USFMDecodeBytes.
 
 type USFMParser struct {
 	ctx context.Context
@@ -33,6 +33,7 @@ type USFMParser struct {
 	//testOut    *os.File
 }
 
+// NewUSFMParser returns a USFMParser.
 func NewUSFMParser(ctx context.Context) USFMParser {
 	var p USFMParser
 	p.ctx = ctx
@@ -41,11 +42,14 @@ func NewUSFMParser(ctx context.Context) USFMParser {
 	return p
 }
 
+// USFMStyle is the kind of a USFM marker, and whether its text is kept as script.
 type USFMStyle struct {
 	StyleType string // "book", "chapter", "verse", "para", "char", "note", etc.
 	Keep      bool
 }
 
+// BuildUSFMMap returns the USFMStyle of each marker, such as p or s1, from the list of styles
+// that USX and USFM share.
 func (p *USFMParser) BuildUSFMMap() map[string]USFMStyle {
 	result := make(map[string]USFMStyle)
 	for key, keep := range usfm {
@@ -287,6 +291,8 @@ func (p *USFMParser) storeRecord(text []rune) error {
 	return nil
 }
 
+// AddChapterHeading adds the book title before the first script, and a heading for each chapter:
+// the book's short name and the chapter number.
 func (p *USFMParser) AddChapterHeading(records []generic.Script, titles TitleDesc) []generic.Script {
 	var results = make([]generic.Script, 0, len(records)+300)
 	if len(records) == 0 {

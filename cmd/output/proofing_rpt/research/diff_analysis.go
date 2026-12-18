@@ -1,3 +1,6 @@
+// Package research holds analyses, run as tests, that compare the reading errors found by the
+// compare report with those found by the proofing report on past runs. It is research code, not
+// part of a run.
 package research
 
 import (

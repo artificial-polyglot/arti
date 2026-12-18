@@ -14,13 +14,13 @@ import (
 // pruned, and which phrase each word belongs to.
 type phraseData struct {
 	scriptPhrases map[int64][]int64     // script_id -> phrase_ids
-	pruned        map[int64]PruneSource // phrase_id -> prune source, unpruned phrases are absent
+	pruned        map[int64]pruneSource // phrase_id -> prune source, unpruned phrases are absent
 	wordPhrase    map[int64]int64       // word_id -> phrase_id
 }
 
-// UsesPhrasePruning is true when the most recent training pruned phrases.  It looks at
+// usesPhrasePruning is true when the most recent training pruned phrases.  It looks at
 // pruned_data, because a phrases table can remain from an earlier run that used another sample type.
-func UsesPhrasePruning(database db.DBAdapter) (bool, *log.Status) {
+func usesPhrasePruning(database db.DBAdapter) (bool, *log.Status) {
 	var count int
 	query := `SELECT COUNT(*) FROM pragma_table_info('pruned_data') WHERE name = 'phrase_id'`
 	err := database.DB.QueryRow(query).Scan(&count)
@@ -30,9 +30,9 @@ func UsesPhrasePruning(database db.DBAdapter) (bool, *log.Status) {
 	return count > 0, nil
 }
 
-func SelectPhraseData(database db.DBAdapter) (phraseData, *log.Status) {
+func selectPhraseData(database db.DBAdapter) (phraseData, *log.Status) {
 	ctx := database.Ctx
-	data := phraseData{scriptPhrases: make(map[int64][]int64), pruned: make(map[int64]PruneSource),
+	data := phraseData{scriptPhrases: make(map[int64][]int64), pruned: make(map[int64]pruneSource),
 		wordPhrase: make(map[int64]int64)}
 	selectPairs := func(query string, handle func(a int64, b int64)) *log.Status {
 		rows, err := database.DB.Query(query)
@@ -70,9 +70,9 @@ func SelectPhraseData(database db.DBAdapter) (phraseData, *log.Status) {
 	status = selectPairs(union,
 		func(phraseId int64, reason int64) {
 			if _, found := data.pruned[phraseId]; found {
-				data.pruned[phraseId] = Both
+				data.pruned[phraseId] = both
 			} else {
-				data.pruned[phraseId] = PruneSource(reason)
+				data.pruned[phraseId] = pruneSource(reason)
 			}
 		})
 	if status != nil {
@@ -90,15 +90,15 @@ func SelectPhraseData(database db.DBAdapter) (phraseData, *log.Status) {
 // computeValidationSet, but counted by phrase.  ASR is still of the whole verse, so each edit
 // of the verse is assigned to the phrase in which it occurs, and the validation set contains
 // only the text of pruned phrases, not the phrases of the same verse that were trained on.
-func computePhraseLevenshtein(verses []generic.Verse2, data phraseData) (map[PruneSource]diff.Counts, map[PruneSource]int, validationSet) {
-	result := map[PruneSource]diff.Counts{NotPruned: {}, FAScore: {}, Silence: {}, Both: {}}
-	phraseCount := make(map[PruneSource]int)
+func computePhraseLevenshtein(verses []generic.Verse2, data phraseData) (map[pruneSource]diff.Counts, map[pruneSource]int, validationSet) {
+	result := map[pruneSource]diff.Counts{notPruned: {}, faScore: {}, silence: {}, both: {}}
+	phraseCount := make(map[pruneSource]int)
 	var validation validationSet
 	for _, phraseIds := range data.scriptPhrases {
 		for _, phraseId := range phraseIds {
-			reason := data.pruned[phraseId] // missing phrase -> zero value, NotPruned
+			reason := data.pruned[phraseId] // missing phrase -> zero value, notPruned
 			phraseCount[reason]++
-			if reason != NotPruned {
+			if reason != notPruned {
 				validation.count++
 			}
 		}
@@ -109,7 +109,7 @@ func computePhraseLevenshtein(verses []generic.Verse2, data phraseData) (map[Pru
 			total := result[reason]
 			total.Add(cnt)
 			result[reason] = total
-			if reason != NotPruned {
+			if reason != notPruned {
 				validation.cer.Add(cnt)
 			}
 		}

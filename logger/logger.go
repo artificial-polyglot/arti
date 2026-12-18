@@ -14,7 +14,7 @@ import (
 /**
 logger has levels: Panic, Fatal, Error, Warn, Info, and Debug
 Panic will log a message and then panic.  This is not to be used in production.
-Fatal will log a message and Goexit(), but osExit() if the caller is context.Background()
+Fatal will log a message and Goexit(), but os.Exit() when the context's runType is cli
 Fatal should also be used in rare cases.
 Error will log a message an return, but it is expected that the transaction will fail.
 Warn, Info, and Debug log messages and continue.
@@ -57,7 +57,7 @@ func init() {
 	//_ = os.Setenv("TZ", "America/Denver")
 }
 
-// SetOutput accepts: stdout, stderr, or a filePath
+// SetOutput sends the log to "stdout", "stderr", or the file at filePath, which is appended to.
 func SetOutput(filePath string) {
 	if filePath == "stdout" {
 		setFile(os.Stdout)
@@ -102,7 +102,7 @@ func SetDumpSkipLines(lines int) {
 	dumpSkipLines = lines
 }
 
-// Panic will log the message with Println and then call panic()
+// Panic logs the message and then panics. It is for tests only.
 func Panic(ctx context.Context, param ...any) {
 	if logToFile {
 		_, _ = fmt.Fprintln(os.Stderr, param, requestInfo(ctx))
@@ -110,7 +110,8 @@ func Panic(ctx context.Context, param ...any) {
 	panicLog.Panicln(param, requestInfo(ctx))
 }
 
-// Fatal will log the message with Println and call os.Exit is in background
+// Fatal logs the message and where it was called from, and ends the run: the program exits when
+// the context's runType is cli, and otherwise only the current goroutine ends.
 func Fatal(ctx context.Context, param ...any) {
 	if logToFile {
 		_, _ = fmt.Fprintln(os.Stderr, param, requestInfo(ctx))
@@ -125,6 +126,8 @@ func Fatal(ctx context.Context, param ...any) {
 	}
 }
 
+// Error logs err with the message made of param, and returns it as a Status with status code
+// http. If err is already a Status, it is returned as it is, and not logged again.
 func Error(ctx context.Context, http int, err error, param ...any) *Status {
 	status, ok := err.(*Status)
 	if ok {
@@ -134,10 +137,14 @@ func Error(ctx context.Context, http int, err error, param ...any) *Status {
 	}
 }
 
+// ErrorNoErr logs the message made of param, and returns it as a Status with status code http.
 func ErrorNoErr(ctx context.Context, http int, param ...any) *Status {
 	return errorImpl(ctx, http, ``, param...)
 }
 
+// ExecError reads what a Python program wrote to stderr. A JSON Status, written by
+// error_handler.py, is logged and returned with status code http. Anything else is logged as a
+// warning, with param, and nil is returned.
 func ExecError(ctx context.Context, http int, stderr string, param ...any) *Status {
 	if strings.HasPrefix(stderr, `{"status"`) {
 		var s Status
@@ -184,7 +191,7 @@ func errorImpl(ctx context.Context, http int, err string, param ...any) *Status 
 	return &e
 }
 
-// Warn will log the message with Println and then continue
+// Warn logs the message, unless the log level is above warn.
 func Warn(ctx context.Context, param ...any) {
 	if logLevel >= logwarn {
 		if logToFile {
@@ -195,7 +202,7 @@ func Warn(ctx context.Context, param ...any) {
 	}
 }
 
-// Info will log the message with Println and then continue
+// Info logs the message, unless the log level is warn.
 func Info(ctx context.Context, param ...any) {
 	if logLevel >= loginfo {
 		if logToFile {
@@ -205,7 +212,7 @@ func Info(ctx context.Context, param ...any) {
 	}
 }
 
-// Debug will log the message with Println and then continue
+// Debug logs the message with the program's memory use, when the log level is debug.
 func Debug(ctx context.Context, param ...any) {
 	if logLevel >= logdebug {
 		// For info on each, see: https://golang.org/pkg/runtime/#MemStats

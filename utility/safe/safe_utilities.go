@@ -35,7 +35,9 @@ func SafeVerseNum(number string) int {
 	return num
 }
 
-// SafeStringJoin preserve existing whitespace, while ensuring that strings are joined with whitespace between
+// SafeStringJoin joins texts, keeping the white space already in them, and adding a space between
+// two pieces only where neither has one: not before closing punctuation, such as a period or a
+// closing quote, and not after opening punctuation. Empty pieces are skipped.
 func SafeStringJoin(texts []string) string {
 	if len(texts) == 0 {
 		return ""
@@ -60,6 +62,9 @@ func SafeStringJoin(texts []string) string {
 	var lastIsAlpha = false
 	for _, txt := range texts {
 		sc := []rune(txt)
+		if len(sc) == 0 {
+			continue // an empty piece adds nothing, and has no first or last char
+		}
 		_, isEndPunct := endPunctMap[sc[0]]
 		beginSpace := unicode.IsSpace(sc[0]) || isEndPunct
 		if lastIsAlpha && !beginSpace {

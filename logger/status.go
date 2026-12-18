@@ -4,6 +4,9 @@ import (
 	"strings"
 )
 
+// Status is an error returned by Arti's functions. Message says what failed, Status is its code
+// in the style of HTTP, Err is the underlying error, Request is the request of the run, and Trace
+// is the Arti source lines that led to it.
 type Status struct {
 	Message string `json:"message"`
 	Status  int    `json:"status"`
@@ -12,13 +15,13 @@ type Status struct {
 	Trace   string `json:"trace,omitempty"`
 }
 
-// Status implements the Error interface
+// Error returns the same text as String, so that a Status is a Go error.
 func (e *Status) Error() string {
 	return e.String()
 }
 
-// Status implements the Stringer interface
-// Using fmt package in this method caused stack overflow
+// String returns the message, the error and the trace, one to a line. It does not use package fmt,
+// which caused a stack overflow here.
 func (e *Status) String() string {
 	var result = make([]string, 0)
 	result = append(result, "Message: "+e.Message)

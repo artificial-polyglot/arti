@@ -1,3 +1,13 @@
+// Command qa_align runs Arti's speech to text step on its own, outside the controller. It
+// takes a request as YAML text, and the run's database must already hold the results of the
+// steps before it.
+//
+// Usage:
+//
+//	qa_align "$(cat request.yaml)"
+//
+// See package [github.com/artificial-polyglot/arti/cmd/speech_to_text/qa_align] for what the
+// step does.
 package main
 
 import (

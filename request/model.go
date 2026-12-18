@@ -6,6 +6,7 @@ import (
 	"strings"
 )
 
+// Request is a whole request file. Each field is a top-level key of the YAML.
 type Request struct {
 	IsNew        bool         `yaml:"is_new" json:"is_new"`
 	DatasetName  string       `yaml:"dataset_name" json:"dataset_name"`
@@ -44,6 +45,10 @@ func (r Request) ModelDataset() string {
 	return r.DatasetName
 }
 
+// ModelS3PrefixAndPath returns where a model trained from modelBase is kept under the key
+// langISO: its prefix in the Models bucket and its local folder. Despite the parameter's name, the
+// key is a dataset name for models kept by dataset (see package model_store), and a language for
+// the older models kept by language, such as the MMS adapters.
 func ModelS3PrefixAndPath(modelBase string, langISO string) (string, string) {
 	var prefix string
 	if modelBase == "mms_adapter" {
@@ -59,6 +64,8 @@ func GetTestUser() string {
 	return `GaryNTest`
 }
 
+// Output is the output section: which reports the run writes. csv, json and sqlite are older
+// outputs, to be deleted.
 type Output struct {
 	CSV            bool `yaml:"csv,omitempty" json:"csv,omitempty"`       // to be deleted
 	JSON           bool `yaml:"json,omitempty" json:"json,omitempty"`     // to be deleted
@@ -68,6 +75,8 @@ type Output struct {
 	TimestampData  bool `yaml:"timestamp_data,omitempty" json:"timestamp_data,omitempty"`
 }
 
+// Testament is the testament section: the whole Old or New Testament, or a list of their books.
+// Call BuildBookMaps before Has, HasOT or HasNT.
 type Testament struct {
 	NT      bool     `yaml:"nt,omitempty" json:"nt,omitempty"`
 	NTBooks []string `yaml:"nt_books,omitempty" json:"nt_books,omitempty"`
@@ -77,6 +86,7 @@ type Testament struct {
 	ntMap   map[string]bool
 }
 
+// BuildBookMaps prepares the book lists for Has, HasOT and HasNT.
 func (t *Testament) BuildBookMaps() {
 	t.otMap = make(map[string]bool)
 	for _, book := range t.OTBooks {
@@ -88,6 +98,7 @@ func (t *Testament) BuildBookMaps() {
 	}
 }
 
+// Has reports whether the request includes bookId of the testament ttype, "NT" or "OT".
 func (t *Testament) Has(ttype string, bookId string) bool {
 	if ttype == `NT` {
 		return t.HasNT(bookId)
@@ -96,6 +107,7 @@ func (t *Testament) Has(ttype string, bookId string) bool {
 	}
 }
 
+// HasOT reports whether the request includes the Old Testament book bookId.
 func (t *Testament) HasOT(bookId string) bool {
 	if t.OT {
 		return true
@@ -104,6 +116,7 @@ func (t *Testament) HasOT(bookId string) bool {
 	return ok
 }
 
+// HasNT reports whether the request includes the New Testament book bookId.
 func (t *Testament) HasNT(bookId string) bool {
 	if t.NT {
 		return true
@@ -112,11 +125,14 @@ func (t *Testament) HasNT(bookId string) bool {
 	return ok
 }
 
+// Database is the database section: the database of an earlier run to start from, as an s3://
+// path or a local file.
 type Database struct {
 	AWSS3 string `yaml:"aws_s3,omitempty" json:"aws_s3,omitempty"`
 	File  string `yaml:"file,omitempty" json:"file,omitempty"`
 }
 
+// AudioData is the audio_data section: where the audio is. One choice is given.
 type AudioData struct {
 	BibleBrain BibleBrainAudio `yaml:"bible_brain,omitempty" json:"bible_brain,omitempty"`
 	File       string          `yaml:"file,omitempty" json:"file,omitempty"`
@@ -125,10 +141,12 @@ type AudioData struct {
 	NoAudio    bool            `yaml:"no_audio,omitempty" json:"no_audio,omitempty"`
 }
 
+// AnyBibleBrain reports whether the audio comes from Bible Brain.
 func (a AudioData) AnyBibleBrain() bool {
 	return a.BibleBrain.MP3_64 || a.BibleBrain.MP3_16 || a.BibleBrain.OPUS
 }
 
+// BibleBrainAudio chooses which Bible Brain audio files to download.
 type BibleBrainAudio struct {
 	MP3_64      bool   `yaml:"mp3_64,omitempty" json:"mp3_64,omitempty"`
 	MP3_16      bool   `yaml:"mp3_16,omitempty" json:"mp3_16,omitempty"`
@@ -136,6 +154,7 @@ type BibleBrainAudio struct {
 	SetTypeCode string `yaml:"set_type_code,omitempty" json:"set_type_code,omitempty"`
 }
 
+// AudioType returns the Bible Brain audio type and codec of the choice, such as "MP3", "64kbps".
 func (b BibleBrainAudio) AudioType() (string, string) {
 	var result string
 	var codec string
@@ -152,6 +171,7 @@ func (b BibleBrainAudio) AudioType() (string, string) {
 	return result, codec
 }
 
+// TextData is the text_data section: where the text is. One choice is given.
 type TextData struct {
 	BibleBrain BibleBrainText `yaml:"bible_brain,omitempty" json:"bible_brain,omitempty"`
 	File       string         `yaml:"file,omitempty" json:"file,omitempty"`
@@ -160,6 +180,8 @@ type TextData struct {
 	NoText     bool           `yaml:"no_text,omitempty" json:"no_text,omitempty"`
 }
 
+// SheetColumns is the sheet_columns section, which is experimental: the column of each field in
+// a script spreadsheet whose columns the script reader does not find by their headings.
 type SheetColumns struct {
 	BookCol      int `yaml:"book_col,omitempty" json:"book_col,omitempty"`
 	ChapterCol   int `yaml:"chapter_col,omitempty" json:"chapter_col,omitempty"`
@@ -170,6 +192,7 @@ type SheetColumns struct {
 	TextCol      int `yaml:"text_col,omitempty" json:"text_col,omitempty"`
 }
 
+// IsSet reports whether the book, chapter, verse, line and text columns are all given.
 func (c SheetColumns) IsSet() bool {
 	if c.BookCol == 0 {
 		return false
@@ -189,16 +212,19 @@ func (c SheetColumns) IsSet() bool {
 	return true
 }
 
+// AnyBibleBrain reports whether the text comes from Bible Brain.
 func (t TextData) AnyBibleBrain() bool {
 	return t.BibleBrain.TextUSXEdit || t.BibleBrain.TextPlainEdit || t.BibleBrain.TextPlain
 }
 
+// BibleBrainText chooses which Bible Brain text to download.
 type BibleBrainText struct {
 	TextUSXEdit   bool `yaml:"text_usx_edit,omitempty" json:"text_usx_edit,omitempty"`
 	TextPlainEdit bool `yaml:"text_plain_edit,omitempty" json:"text_plain_edit,omitempty"`
 	TextPlain     bool `yaml:"text_plain,omitempty" json:"text_plain,omitempty"`
 }
 
+// MediaType is the kind of an input file: audio, or one of the text formats Arti reads.
 type MediaType string
 
 const (
@@ -215,6 +241,7 @@ const (
 	TextNone MediaType = ""
 )
 
+// TextType returns the MediaType of the Bible Brain text chosen, or TextNone.
 func (b BibleBrainText) TextType() MediaType {
 	var result MediaType
 	if b.TextUSXEdit {
@@ -229,6 +256,8 @@ func (b BibleBrainText) TextType() MediaType {
 	return result
 }
 
+// IsFrom reports whether the media type matches ttype, a Bible Brain fileset type such as
+// "text_usx".
 func (t MediaType) IsFrom(ttype string) bool {
 	var result = false
 	switch t {
@@ -246,6 +275,8 @@ func (t MediaType) IsFrom(ttype string) bool {
 	return result
 }
 
+// Timestamps is the timestamps section: how verse times are found (see packages mms_align and
+// chapter_align). mms_fa_verse is the obsolete MMS method, kept for comparison.
 type Timestamps struct {
 	BibleBrain   bool `yaml:"bible_brain,omitempty" json:"bible_brain,omitempty"`
 	MMSFAVerse   bool `yaml:"mms_fa_verse,omitempty" json:"mms_fa_verse,omitempty"`
@@ -254,6 +285,7 @@ type Timestamps struct {
 	NoTimestamps bool `yaml:"no_timestamps,omitempty" json:"no_timestamps,omitempty"`
 }
 
+// Training2 is the training2 section: training a model for the dataset (see package wav2vec2).
 type Training2 struct {
 	RedoTraining bool    `yaml:"redo_training,omitempty" json:"redo_training,omitempty"`
 	ModelBase    string  `yaml:"model_base,omitempty" json:"model_base,omitempty"`
@@ -271,12 +303,14 @@ type Training2 struct {
 	NoTraining   bool    `yaml:"no_training,omitempty" json:"no_training,omitempty"`
 }
 
+// Training is the training section: the older MMS adapter training, whose code is in legacy.
 type Training struct {
 	RedoTraining bool       `yaml:"redo_training,omitempty" json:"redo_training,omitempty"`
 	MMSAdapter   MMSAdapter `yaml:"mms_adapter,omitempty" json:"mms_adapter,omitempty"`
 	NoTraining   bool       `yaml:"no_training,omitempty" json:"no_training,omitempty"`
 }
 
+// MMSAdapter is the settings of the older MMS adapter training.
 type MMSAdapter struct {
 	BatchMB      int     `yaml:"batch_mb,omitempty" json:"batch_mb,omitempty"`
 	NumEpochs    int     `yaml:"num_epochs,omitempty" json:"num_epochs,omitempty"`
@@ -285,6 +319,8 @@ type MMSAdapter struct {
 	GradNormMax  float64 `yaml:"grad_norm_max,omitempty" json:"grad_norm_max,omitempty"`
 }
 
+// SpeechToText is the speech_to_text section. qa_align is the current method (see package
+// qa_align); mms_asr and adapter_asr are older methods, whose code is in legacy.
 type SpeechToText struct {
 	MMS            bool `yaml:"mms_asr,omitempty" json:"mms_asr,omitempty"`
 	MMSAdapter     bool `yaml:"adapter_asr,omitempty" json:"adapter_asr,omitempty"`
@@ -294,6 +330,8 @@ type SpeechToText struct {
 	NoSpeechToText bool `yaml:"no_speech_to_text,omitempty" json:"no_speech_to_text,omitempty"`
 }
 
+// STTDecoder is the stt_decoder section, which is experimental: the decoder used by the older
+// speech to text methods. qa_align always decodes greedily.
 type STTDecoder struct {
 	Greedy       bool `yaml:"greedy,omitempty" json:"greedy,omitempty"`
 	Simple       bool `yaml:"simple,omitempty" json:"simple,omitempty"`
@@ -302,6 +340,7 @@ type STTDecoder struct {
 	NoSTTDecoder bool `yaml:"no_stt_decoder,omitempty" json:"no_stt_decoder,omitempty"`
 }
 
+// String returns the decoder chosen, "greedy" by default.
 func (d STTDecoder) String() string {
 	if d.Greedy {
 		return "greedy"
@@ -316,6 +355,8 @@ func (d STTDecoder) String() string {
 	}
 }
 
+// STTFilters is the stt_filters section: which filters run before the reports (see package
+// filters).
 type STTFilters struct {
 	SpaceHyphen    bool `yaml:"space_hyphen,omitempty" json:"space_hyphen,omitempty"`
 	FABoundary     bool `yaml:"fa_boundary,omitempty" json:"fa_boundary,omitempty"`
@@ -324,6 +365,8 @@ type STTFilters struct {
 	MissingWords   bool `yaml:"missing_words,omitempty" json:"missing_words,omitempty"`
 }
 
+// Detail is the detail section. verses reads a script by verse instead of by script line, words
+// splits the text into words, and lines sets the detail of the older csv and json outputs.
 type Detail struct {
 	Lines  bool `yaml:"lines,omitempty" json:"lines,omitempty"`
 	Verses bool `yaml:"verses,omitempty" json:"verses,omitempty"`
@@ -334,6 +377,8 @@ type Detail struct {
 //	HTMLReport bool `yaml:"html_report,omitempty" json:"html_report,omitempty"`
 //}
 
+// Compare is the compare section, for the original compare report of two datasets, whose code
+// is in legacy. The current compare report is output's compare_report.
 type Compare struct {
 	HTMLReport      bool            `yaml:"html_report,omitempty" json:"html_report,omitempty"`
 	BaseDataset     string          `yaml:"base_dataset,omitempty" json:"base_dataset,omitempty"`
@@ -341,6 +386,7 @@ type Compare struct {
 	CompareSettings CompareSettings `yaml:"compare_settings,omitempty" json:"compare_settings,omitempty"`
 }
 
+// CompareSettings is how the original compare report prepares the two texts before comparing.
 type CompareSettings struct {
 	LowerCase         bool              `yaml:"lower_case,omitempty" json:"lower_case,omitempty"`
 	RemovePromptChars bool              `yaml:"remove_prompt_chars,omitempty" json:"remove_prompt_chars,omitempty"`
@@ -351,11 +397,13 @@ type CompareSettings struct {
 	DiacriticalMarks  DiacriticalChoice `yaml:"diacritical_marks,omitempty" json:"diacritical_marks,omitempty"`
 }
 
+// CompareChoice removes or normalizes one kind of character in the original compare report.
 type CompareChoice struct {
 	Remove    bool `yaml:"remove,omitempty" json:"remove,omitempty"`
 	Normalize bool `yaml:"normalize,omitempty" json:"normalize,omitempty"`
 }
 
+// DiacriticalChoice is how the original compare report treats diacritical marks.
 type DiacriticalChoice struct {
 	Remove        bool `yaml:"remove,omitempty" json:"remove,omitempty"`
 	NormalizeNFC  bool `yaml:"normalize_nfc,omitempty" json:"normalize_nfc,omitempty"`

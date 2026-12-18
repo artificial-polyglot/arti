@@ -11,14 +11,15 @@ import (
 	"github.com/artificial-polyglot/arti/read/core"
 )
 
-// USFMParser reads USFM files and stores their scripts in the database.  The decoding is done by
-// read/core, which the WASM validator also uses.
+// USFMParser reads USFM files and stores their scripts in the database. The decoding is done by
+// package core, which the web page also uses.
 type USFMParser struct {
 	ctx  context.Context
 	conn db.DBAdapter
 	core core.USFMParser
 }
 
+// NewUSFMParser returns a USFMParser that writes to conn.
 func NewUSFMParser(conn db.DBAdapter) USFMParser {
 	var p USFMParser
 	p.ctx = conn.Ctx
@@ -27,6 +28,7 @@ func NewUSFMParser(conn db.DBAdapter) USFMParser {
 	return p
 }
 
+// ProcessFiles decodes each file, adds its title and chapter headings, and inserts its scripts.
 func (p *USFMParser) ProcessFiles(inputFiles []generic.InputFile) *log.Status {
 	var status *log.Status
 	for _, file := range inputFiles {

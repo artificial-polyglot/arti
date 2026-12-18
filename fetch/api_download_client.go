@@ -16,12 +16,14 @@ import (
 	"github.com/artificial-polyglot/arti/request"
 )
 
+// APIDownloadClient downloads a Bible's filesets.
 type APIDownloadClient struct {
 	ctx       context.Context
 	bibleId   string
 	testament request.Testament
 }
 
+// NewAPIDownloadClient returns an APIDownloadClient for the books of testament.
 func NewAPIDownloadClient(ctx context.Context, bibleId string, testament request.Testament) APIDownloadClient {
 	var d APIDownloadClient
 	d.ctx = ctx
@@ -30,6 +32,10 @@ func NewAPIDownloadClient(ctx context.Context, bibleId string, testament request
 	return d
 }
 
+// Download downloads the filesets FindFilesets picked into FCBH_DATASET_FILES/{bible_id}, plain
+// text as one JSON file, and USX and audio one file per book or chapter in a folder for each
+// fileset. When Bible Brain refuses the list of a fileset's files, it asks for them one chapter at
+// a time.
 func (d *APIDownloadClient) Download(info BibleInfoType) *log.Status {
 	var status *log.Status
 	var directory = filepath.Join(os.Getenv(`FCBH_DATASET_FILES`), info.BibleId)
@@ -214,11 +220,15 @@ func (d *APIDownloadClient) downloadFiles(directory string, locations []location
 				fmt.Println("Downloading", loc.Filename)
 				var content []byte
 				content, status = httpGet(d.ctx, loc.URL, false, loc.Filename)
-				if status == nil {
-					if len(content) != loc.FileSize {
-						log.Warn(d.ctx, "Warning for", loc.Filename, "has an expected size of", loc.FileSize, "but, actual size is", len(content))
-					}
-					status = d.saveFile(filePath, content)
+				if status != nil {
+					return status
+				}
+				if len(content) != loc.FileSize {
+					log.Warn(d.ctx, "Warning for", loc.Filename, "has an expected size of", loc.FileSize, "but, actual size is", len(content))
+				}
+				status = d.saveFile(filePath, content)
+				if status != nil {
+					return status
 				}
 			}
 		}

@@ -74,7 +74,7 @@ func TestDiffReplace(t *testing.T) {
 	}
 }
 
-// --- CharDiff --------------------------------------------------------------
+// --- charDiff --------------------------------------------------------------
 
 func TestCharDiff(t *testing.T) {
 	tests := []struct {
@@ -138,7 +138,7 @@ func TestCharDiff(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := CharDiff(tt.ref, tt.asr)
+			got := charDiff(tt.ref, tt.asr)
 			if !equalCDiffs(got, tt.want) {
 				t.Errorf("CharDiff(%q,%q)\n got: %v\nwant: %v", tt.ref, tt.asr, got, tt.want)
 			}

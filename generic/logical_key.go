@@ -5,17 +5,16 @@ import (
 	"strings"
 )
 
-// The LogicalKey interface and LineRef type are an experimental idea
-// for how to abstract out the details for bible references.
-// So, that any module that was not specifically about the Bible could use
-// The logical key.  This approach would allow modules that are not specifically
-// for the Bible to use a Bible reference and be certain it has a consistent meaning.
+// LogicalKey is an experimental idea: a key that a module not written for the Bible could use for
+// a Bible reference, and be certain it has a consistent meaning. VerseRef is the only key in use.
 type LogicalKey interface {
 	IsLogicalKey()
 	UniqueKey() string
 	Description() string
 }
 
+// VerseRef is a Bible reference: a book, chapter and verse, and for a range the chapter and verse
+// it ends at. VerseStr may have a letter, such as 5a.
 type VerseRef struct {
 	BookId     string `json:"book_id"`
 	ChapterNum int    `json:"chapter_num"`
@@ -24,8 +23,10 @@ type VerseRef struct {
 	VerseEnd   string `json:"verse_end"`
 }
 
+// IsLogicalKey marks VerseRef as a LogicalKey.
 func (r VerseRef) IsLogicalKey() {}
 
+// UniqueKey returns the reference by its start: "MAT", "MAT 5" or "MAT 5:3".
 func (r VerseRef) UniqueKey() string {
 	var result string
 	if r.ChapterNum == 0 {
@@ -38,6 +39,7 @@ func (r VerseRef) UniqueKey() string {
 	return result
 }
 
+// Description returns the whole reference, such as "MAT 5:3-6" or "MAT 5:3-6:2".
 func (r VerseRef) Description() string {
 	var result string
 	if r.ChapterNum == 0 {
@@ -55,6 +57,7 @@ func (r VerseRef) Description() string {
 	return result
 }
 
+// NewVerseRef parses a reference written as Description writes it.
 func NewVerseRef(key string) VerseRef {
 	var r VerseRef
 	parts := strings.Split(key, ` `)

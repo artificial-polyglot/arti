@@ -8,12 +8,15 @@ import (
 	"github.com/artificial-polyglot/arti/utility/stdio_exec"
 )
 
+// UromanExec is a running uroman_stdio.py.
 type UromanExec struct {
 	exec     *stdio_exec.StdioExec
 	useCache bool
 	cache    map[string]string
 }
 
+// NewUromanExec starts uroman_stdio.py. With useCache, each line's romanization is kept, and
+// a line seen again is not sent to the program.
 func NewUromanExec(ctx context.Context, lang string, useCache bool) (UromanExec, *log.Status) {
 	var u UromanExec
 	uroman, status := stdio_exec.NewStdioExec(ctx, os.Getenv(`FCBH_MMS_ADAPTER_PYTHON`), ScriptPath(), "-l", lang)
@@ -28,6 +31,7 @@ func NewUromanExec(ctx context.Context, lang string, useCache bool) (UromanExec,
 	return u, nil
 }
 
+// Transliterate returns line romanized.
 func (u *UromanExec) Transliterate(line string) (string, *log.Status) {
 	if u.useCache {
 		answer, ok := u.cache[line]

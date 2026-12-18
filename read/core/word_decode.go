@@ -48,8 +48,8 @@ type wordToken struct {
 	verseNum int // only meaningful when ttype == `V`: the last number in the marker
 }
 
-// WordParser splits scripts into words.  read.WordParser reads the scripts from the database and
-// stores the words; the WASM validator calls WordDecodeScripts.
+// WordParser splits scripts into words. read.WordParser reads the scripts from the database and
+// stores the words; the web page calls WordDecodeScripts.
 type WordParser struct {
 	ctx          context.Context
 	wordSeq      int
@@ -57,6 +57,7 @@ type WordParser struct {
 	records      []generic.Word
 }
 
+// NewWordParser returns an empty WordParser.
 func NewWordParser(ctx context.Context) WordParser {
 	var w WordParser
 	w.ctx = ctx
@@ -469,6 +470,8 @@ func tokenizeScriptText(ctx context.Context, text string) ([]wordToken, *log.Sta
 	return tokens, nil
 }
 
+// GenerateWordPunct sets each word's WordPunct: the word with the punctuation that touches it.
+// Punctuation before a word joins the next word, and punctuation after it the word before.
 func GenerateWordPunct(words []generic.Word) {
 	var leading string
 	curIdx := -1

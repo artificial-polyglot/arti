@@ -10,12 +10,9 @@ import (
 	log "github.com/artificial-polyglot/arti/logger"
 )
 
-/**
-This func will run a long running process, such as a python training program,
-and capture the stdout and stderr output, It will log the stdout lines as INFO,
-and the STDERR lines as WARN.
-*/
-
+// RunScriptWithLogging runs a Python program to its end, unbuffered (-u), such as a training
+// program. Its standard output is logged as INFO. Its standard error is read by
+// logger.ExecError: a Python error is returned, and other lines are logged as warnings.
 func RunScriptWithLogging(ctx context.Context, python string, args ...string) *log.Status {
 	var newArgs []string
 	newArgs = append(newArgs, "-u")

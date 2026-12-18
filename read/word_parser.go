@@ -8,14 +8,15 @@ import (
 	"github.com/artificial-polyglot/arti/read/core"
 )
 
-// WordParser reads text scripts from the script table and produces the words table.  The words
-// are made by read/core (see core/word_decode.go), which the WASM validator also uses.
+// WordParser reads the scripts table and writes the words table. The words are made by package
+// core, which the web page also uses.
 type WordParser struct {
 	ctx  context.Context
 	conn db.DBAdapter
 	core core.WordParser
 }
 
+// NewWordParser returns a WordParser for the database conn.
 func NewWordParser(conn db.DBAdapter) WordParser {
 	var w WordParser
 	w.ctx = conn.Ctx
@@ -24,6 +25,8 @@ func NewWordParser(conn db.DBAdapter) WordParser {
 	return w
 }
 
+// Parse splits every script into words, sets each word's text with its punctuation, and replaces
+// the words table with them.
 func (w *WordParser) Parse() *log.Status {
 	records, status := w.conn.SelectScripts()
 	if status != nil {

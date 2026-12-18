@@ -1,3 +1,11 @@
+// Command compare_rpt writes Arti's compare report on its own, outside the controller. It takes a
+// request as YAML text, and the run's database must already hold the speech to text results.
+//
+// Usage:
+//
+//	compare_rpt "$(cat request.yaml)"
+//
+// See package [github.com/artificial-polyglot/arti/cmd/output/compare_rpt] for what it writes.
 package main
 
 import (

@@ -3,19 +3,22 @@ package fetch
 import (
 	"context"
 	"encoding/json"
+	"strconv"
+	"strings"
+
 	"github.com/artificial-polyglot/arti/db"
 	log "github.com/artificial-polyglot/arti/logger"
 	"github.com/artificial-polyglot/arti/request"
-	"strconv"
-	"strings"
 )
 
+// APIDBPTimestamps gets the verse timestamps of an audio fileset from Bible Brain.
 type APIDBPTimestamps struct {
 	ctx     context.Context
 	conn    db.DBAdapter
 	audioId string
 }
 
+// NewAPIDBPTimestamps returns an APIDBPTimestamps for the audio fileset audioId.
 func NewAPIDBPTimestamps(conn db.DBAdapter, audioId string) APIDBPTimestamps {
 	var a APIDBPTimestamps
 	a.ctx = conn.Ctx
@@ -24,6 +27,9 @@ func NewAPIDBPTimestamps(conn db.DBAdapter, audioId string) APIDBPTimestamps {
 	return a
 }
 
+// LoadTimestamps stores the timestamps of each chapter of testament as the begin and end times of
+// its verses in the scripts table. It is an error if Bible Brain has no timestamps for the
+// fileset.
 func (a *APIDBPTimestamps) LoadTimestamps(testament request.Testament) (bool, *log.Status) {
 	var result bool
 	var status *log.Status
@@ -87,6 +93,7 @@ func (a *APIDBPTimestamps) LoadTimestamps(testament request.Testament) (bool, *l
 	return result, status
 }
 
+// HavingTimestamps returns the ids of the filesets that Bible Brain has timestamps for.
 func (a *APIDBPTimestamps) HavingTimestamps() (map[string]bool, *log.Status) {
 	var result = make(map[string]bool)
 	var status *log.Status
@@ -109,6 +116,7 @@ func (a *APIDBPTimestamps) HavingTimestamps() (map[string]bool, *log.Status) {
 	return result, status
 }
 
+// Timestamp is the start time of one verse.
 type Timestamp struct {
 	BookId        string  `json:"book"`
 	Chapter       string  `json:"chapter"`
@@ -117,6 +125,7 @@ type Timestamp struct {
 	Timestamp     float64 `json:"timestamp"`
 }
 
+// Key returns the verse's reference, such as "MAT 5:3".
 func (t *Timestamp) Key() string {
 	return t.BookId + ` ` + t.Chapter + `:` + t.VerseStart
 }
@@ -125,6 +134,7 @@ type timestampsResp struct {
 	Data []Timestamp `json:"data"`
 }
 
+// Timestamps gets the verse start times of one chapter.
 func (a *APIDBPTimestamps) Timestamps(bookId string, chapter int) ([]Timestamp, *log.Status) {
 	var result []Timestamp
 	var status *log.Status

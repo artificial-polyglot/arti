@@ -15,6 +15,7 @@ PostFiles contains the filenames of the files posted to the server using a mulip
 The key in the form should be "text" or "audio", and it ends in text or audio file set.
 */
 
+// PostFiles holds the files posted with a request to the older API server, in a temporary folder.
 type PostFiles struct {
 	ctx   context.Context
 	dir   string
@@ -22,6 +23,7 @@ type PostFiles struct {
 	audio []generic.InputFile
 }
 
+// NewPostFiles makes the temporary folder, in FCBH_DATASET_TMP.
 func NewPostFiles(ctx context.Context) PostFiles {
 	var p PostFiles
 	p.ctx = ctx
@@ -33,6 +35,7 @@ func NewPostFiles(ctx context.Context) PostFiles {
 	return p
 }
 
+// ReadFile saves a posted file, of type "text" or "audio", in the folder.
 func (p *PostFiles) ReadFile(ftype string, source io.Reader, filename string) *log.Status {
 	var status *log.Status
 	var file generic.InputFile
@@ -57,6 +60,7 @@ func (p *PostFiles) ReadFile(ftype string, source io.Reader, filename string) *l
 	return status
 }
 
+// PostInput returns the posted files of type "text" or "audio".
 func (p *PostFiles) PostInput(ftype string) ([]generic.InputFile, *log.Status) {
 	var files []generic.InputFile
 	if ftype == "text" {
@@ -67,6 +71,7 @@ func (p *PostFiles) PostInput(ftype string) ([]generic.InputFile, *log.Status) {
 	return files, nil
 }
 
+// RemoveDir removes the folder and its files.
 func (p *PostFiles) RemoveDir() {
 	_ = os.RemoveAll(p.dir)
 }

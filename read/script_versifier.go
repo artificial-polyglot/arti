@@ -10,11 +10,14 @@ import (
 	"github.com/artificial-polyglot/arti/utility/safe"
 )
 
+// ScriptVersifier turns a database of script lines into one of verses. It joins each chapter's
+// lines, except those whose line number ends in r, and splits the text at its verse numbers.
 type ScriptVersifier struct {
 	ctx  context.Context
 	conn db.DBAdapter
 }
 
+// NewScriptVersifier returns a ScriptVersifier for the database conn.
 func NewScriptVersifier(conn db.DBAdapter) ScriptVersifier {
 	var s ScriptVersifier
 	s.ctx = conn.Ctx
@@ -22,6 +25,8 @@ func NewScriptVersifier(conn db.DBAdapter) ScriptVersifier {
 	return s
 }
 
+// Process writes the verses to a new database, which then replaces conn's database file, and
+// returns the new database. conn is closed.
 func (s ScriptVersifier) Process() (db.DBAdapter, *log.Status) {
 	tmpDB, status := db.NewerDBAdapter(s.ctx, true, s.conn.User, s.conn.Project+"_tmp")
 	if status != nil {
@@ -75,6 +80,7 @@ func (s ScriptVersifier) Process() (db.DBAdapter, *log.Status) {
 	return s.conn, nil
 }
 
+// ParseScriptToVerses splits the text of one chapter into verses at its verse numbers.
 func (s ScriptVersifier) ParseScriptToVerses(bookId string, chapter int, text string) []db.Script {
 	const (
 		begin = iota + 1

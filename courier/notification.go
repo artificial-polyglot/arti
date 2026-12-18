@@ -9,6 +9,9 @@ import (
 	"github.com/artificial-polyglot/arti/request"
 )
 
+// Notification tells the notify_ok entries of req that the run succeeded, or, when status is an
+// error, the notify_err entries that it failed: by email, ntfy or SQS. It returns an error only
+// when an SQS message cannot be sent.
 func (b *Courier) Notification(req request.Request, status *log.Status, duration time.Duration) *log.Status {
 	//var st *log.Status
 	if !testing.Testing() || IsCourierTest {

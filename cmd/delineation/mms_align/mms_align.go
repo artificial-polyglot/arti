@@ -35,6 +35,7 @@ type word struct {
 	uroman   string
 }
 
+// MMSAlign aligns a dataset's text with its audio files. See the package comment.
 type MMSAlign struct {
 	ctx      context.Context
 	conn     db.DBAdapter // This database adapter must contain the text to be processed
@@ -45,6 +46,8 @@ type MMSAlign struct {
 	mmsAlign *stdio_exec.StdioExec
 }
 
+// NewMMSAlign returns an MMSAlign for the text in conn, in the language lang, which chooses
+// uroman's romanization. sttLang, the request's alt_language, is kept but not used.
 func NewMMSAlign(ctx context.Context, conn db.DBAdapter, lang string, sttLang string) MMSAlign {
 	var m MMSAlign
 	m.ctx = ctx
@@ -54,7 +57,8 @@ func NewMMSAlign(ctx context.Context, conn db.DBAdapter, lang string, sttLang st
 	return m
 }
 
-// ProcessFiles will perform Forced Alignment on these files
+// ProcessFiles aligns each audio file with its text and writes the times and scores to the
+// database. The files must already be in the folders that they name.
 func (m *MMSAlign) ProcessFiles(files []generic.InputFile) *log.Status {
 	var err error
 	m.tempDir, err = os.MkdirTemp(os.Getenv(`FCBH_DATASET_TMP`), "mms_fa_")
@@ -407,7 +411,9 @@ func (m *MMSAlign) padVerses(parts []db.Audio) []db.Audio {
 	return PadVerses(parts)
 }
 
-// PadVerses is padVerses, for cmd/delineation/chapter_align, which pads its verses by the same rule.
+// PadVerses sets the padded times and the play times of the verses of one audio file, as
+// mms_align does (see Verse times in the package comment). chapter_align uses it, so that its
+// verses are padded by the same rule.
 func PadVerses(parts []db.Audio) []db.Audio {
 	speech := make([]db.Audio, len(parts))
 	copy(speech, parts)

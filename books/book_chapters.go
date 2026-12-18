@@ -1,5 +1,6 @@
 package books
 
+// BookChapterMap is the number of chapters in each book, by USFM code.
 var BookChapterMap = map[string]int{
 	`GEN`: 50,
 	`EXO`: 40,

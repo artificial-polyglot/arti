@@ -1,11 +1,13 @@
 package books
 
+// Testament returns "OT" or "NT" for a book of that testament (COV counts as OT), "AP" for a deuterocanonical
+// book or other part of a project after Revelation, and "None" for an unknown code.
 func Testament(bookId string) string {
 	var result string
 	seq, ok := BookSeqMap[bookId]
 	if !ok {
 		result = `None`
-	} else if seq < 40 {
+	} else if seq <= 40 {
 		result = `OT`
 	} else if seq < 68 {
 		result = `NT`
@@ -15,6 +17,7 @@ func Testament(bookId string) string {
 	return result
 }
 
+// BookSeqMap is each book's place in the order of the Bible, by USFM code.
 var BookSeqMap = map[string]int{
 	`GEN`: 1,
 	`EXO`: 2,

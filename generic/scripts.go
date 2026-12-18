@@ -4,6 +4,8 @@ package generic
 // so that read/core can decode text into them without importing db, whose sqlite driver cannot be
 // built for the WASM validator (web-cloudflare/validate_wasm).  db.Script and db.word are aliases.
 
+// Script is a row of the scripts table: a verse or a script line, its text and its times.
+// ScriptTexts holds the pieces of text a reader collects before they are joined into ScriptText.
 type Script struct {
 	ScriptId      int
 	DatasetId     int
@@ -25,6 +27,8 @@ type Script struct {
 	ScriptEndTS   float64
 }
 
+// Word is a row of the words table: one token of a script, in order. TType is W for a word, P for
+// punctuation, S for space and V for a verse number.
 type Word struct {
 	VerseStr    string
 	WordId      int

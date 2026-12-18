@@ -1,3 +1,11 @@
+// Command wav2vec2 runs training on its own, outside the controller, given a request as YAML
+// text. It calls [github.com/artificial-polyglot/arti/cmd/training/wav2vec2.Process], which
+// expects the audio files in the current folder and leaves the model in the local model folder:
+// it does not download the audio or save the model to the Models bucket, as a full run does.
+//
+// Usage:
+//
+//	wav2vec2 "$(cat request.yaml)"
 package main
 
 import (

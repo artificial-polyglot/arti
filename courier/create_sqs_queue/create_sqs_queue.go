@@ -1,12 +1,16 @@
+// Command create_sqs_queue creates the Amazon SQS queue vessel_AP, on which Arti posts a message
+// when a job submitted through SQS finishes (see package courier). It was run once, with the
+// AWS credentials of the environment, and keeps messages for 14 days.
 package main
 
 import (
 	"context"
 	"fmt"
+	"log"
+
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/service/sqs"
-	"log"
 )
 
 const SQSQueueName = "vessel_AP"

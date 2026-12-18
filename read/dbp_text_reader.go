@@ -16,12 +16,15 @@ import (
 	"github.com/artificial-polyglot/arti/request"
 )
 
+// DBPTextReader reads a Bible Brain plain text Bible, one JSON file per fileset with one record
+// per verse, into the scripts table.
 type DBPTextReader struct {
 	ctx       context.Context
 	conn      db.DBAdapter
 	testament request.Testament
 }
 
+// NewDBPTextReader returns a DBPTextReader for the books of testament.
 func NewDBPTextReader(conn db.DBAdapter, testament request.Testament) DBPTextReader {
 	var d DBPTextReader
 	d.ctx = conn.Ctx
@@ -30,6 +33,7 @@ func NewDBPTextReader(conn db.DBAdapter, testament request.Testament) DBPTextRea
 	return d
 }
 
+// ProcessFiles reads each file and inserts its verses.
 func (d *DBPTextReader) ProcessFiles(files []generic.InputFile) *log.Status {
 	var status *log.Status
 	for _, file := range files {

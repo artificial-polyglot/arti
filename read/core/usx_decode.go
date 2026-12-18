@@ -22,12 +22,13 @@ var hasStyle = map[string]bool{
 
 //var numericPattern = regexp.MustCompile(`^\d+`)
 
-// USXParser decodes USX text into scripts.  read.USXParser reads the files and stores the scripts
-// in the database; the WASM validator calls USXDecodeBytes.
+// USXParser decodes USX text into scripts. read.USXParser reads the files and stores the scripts
+// in the database; the web page calls USXDecodeBytes.
 type USXParser struct {
 	ctx context.Context
 }
 
+// NewUSXParser returns a USXParser.
 func NewUSXParser(ctx context.Context) USXParser {
 	var p USXParser
 	p.ctx = ctx
@@ -151,6 +152,8 @@ type TitleDesc struct {
 	title   []string
 }
 
+// AddChapterHeading adds the book title before the first script, and a heading for each chapter:
+// the book's short name and the chapter number.
 func (p *USXParser) AddChapterHeading(records []generic.Script, titles TitleDesc) []generic.Script {
 	var results = make([]generic.Script, 0, len(records)+300)
 	if len(records) == 0 {
@@ -178,6 +181,7 @@ func (p *USXParser) AddChapterHeading(records []generic.Script, titles TitleDesc
 	return results
 }
 
+// CorrectScriptNum numbers the scripts 1, 2, 3 and so on within each chapter.
 func (p *USXParser) CorrectScriptNum(records []generic.Script) []generic.Script {
 	var results = make([]generic.Script, 0, len(records))
 	var scriptNum = 0

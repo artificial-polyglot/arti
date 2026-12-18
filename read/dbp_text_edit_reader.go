@@ -2,23 +2,19 @@ package read
 
 import (
 	"context"
+	"strconv"
+
 	"github.com/artificial-polyglot/arti/db"
 	"github.com/artificial-polyglot/arti/input"
 	log "github.com/artificial-polyglot/arti/logger"
 	"github.com/artificial-polyglot/arti/request"
-	"strconv"
 )
 
-/**
-This class uses DBPTextReader to get the Script records
-But then it gets the mt and h headings from USX files,
-And add this to the DBPText data, and stores the combined data.
-*/
-
-//Could this all be done is SQL?
-//Select from each source 1 book at a time, and one chapter at a time
-
+// DBPTextEditReader reads a Bible Brain plain text Bible, and adds the book titles (mt) and
+// chapter headings (h) from the same Bible's USX, which plain text does not have. It reads each
+// into a database of its own, then stores the combined scripts.
 type DBPTextEditReader struct {
+	// Could this all be done in SQL? Select from each source one book, and one chapter, at a time.
 	ctx       context.Context
 	bibleId   string
 	conn      db.DBAdapter
@@ -26,6 +22,7 @@ type DBPTextEditReader struct {
 	testament request.Testament
 }
 
+// NewDBPTextEditReader returns a DBPTextEditReader for req's Bible and testament.
 func NewDBPTextEditReader(conn db.DBAdapter, req request.Request) DBPTextEditReader {
 	var d DBPTextEditReader
 	d.ctx = conn.Ctx
@@ -36,6 +33,7 @@ func NewDBPTextEditReader(conn db.DBAdapter, req request.Request) DBPTextEditRea
 	return d
 }
 
+// Process reads the plain text and the USX, and inserts the combined scripts into the database.
 func (d *DBPTextEditReader) Process() *log.Status {
 	var status *log.Status
 	testament := d.req.Testament

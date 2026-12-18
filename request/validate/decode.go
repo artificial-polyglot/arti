@@ -13,6 +13,7 @@ import (
 	"github.com/artificial-polyglot/arti/request"
 )
 
+// TextFile is a text file dropped on the web page: its name and its content.
 type TextFile struct {
 	Name    string
 	Content []byte
@@ -71,6 +72,9 @@ func (r *requestValidator) add(msg string) {
 	r.errors = append(r.errors, msg)
 }
 
+// ValidateRequest checks req, replaces its bucket words, and fills in its defaults. It returns a
+// message for each problem, or nil when there is none. When req is valid, it also upper-cases
+// bible_id and lower-cases language_iso, which it takes from bible_id when it is not given.
 func ValidateRequest(ctx context.Context, req *request.Request) []string {
 	var r requestValidator
 	r.ctx = ctx

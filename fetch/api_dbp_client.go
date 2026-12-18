@@ -11,11 +11,13 @@ import (
 	"github.com/artificial-polyglot/arti/request"
 )
 
+// APIDBPClient reads a Bible's information from Bible Brain, and picks its filesets.
 type APIDBPClient struct {
 	ctx     context.Context
 	bibleId string
 }
 
+// NewAPIDBPClient returns an APIDBPClient for bibleId.
 func NewAPIDBPClient(ctx context.Context, bibleId string) APIDBPClient {
 	var d APIDBPClient
 	d.ctx = ctx
@@ -23,6 +25,8 @@ func NewAPIDBPClient(ctx context.Context, bibleId string) APIDBPClient {
 	return d
 }
 
+// FilesetType is one Bible Brain fileset: its id, type (text_plain, text_usx, audio, audio_drama),
+// size (which books it holds), and for audio its codec and bitrate.
 type FilesetType struct {
 	Id        string `json:"id"`
 	Type      string `json:"type"`
@@ -31,9 +35,13 @@ type FilesetType struct {
 	Container string `json:"container"`
 	Bitrate   string `json:"bitrate"`
 }
+
+// DbpProdType is the Bible's list of filesets.
 type DbpProdType struct {
 	Filesets []FilesetType `json:"dbp-prod"`
 }
+
+// BooksType is one book of the Bible, with its chapters.
 type BooksType struct {
 	BookId    string `json:"book_id"`
 	Name      string `json:"name"`
@@ -41,9 +49,13 @@ type BooksType struct {
 	BookSeq   string `json:"book_seq"`
 	Testament string `json:"testament"`
 }
+
+// AlphabetType is the writing system of the Bible's text.
 type AlphabetType struct {
 	Alphabet string `json:"script"`
 }
+
+// BibleInfoType is what Bible Brain says about a Bible, and the filesets FindFilesets picked.
 type BibleInfoType struct {
 	BibleId            string       `json:"abbr"`
 	LanguageISO        string       `json:"iso"`
@@ -67,6 +79,7 @@ type bibleInfoRespType struct {
 	Data BibleInfoType `json:"data"`
 }
 
+// BibleInfo gets the Bible's language, version, books and filesets.
 func (d *APIDBPClient) BibleInfo() (BibleInfoType, *log.Status) {
 	var result BibleInfoType
 	var status *log.Status
@@ -87,6 +100,8 @@ func (d *APIDBPClient) BibleInfo() (BibleInfoType, *log.Status) {
 	return result, status
 }
 
+// FindFilesets sets in info the text and audio filesets that match the request's bible_brain
+// settings, for each testament it asks for.
 func (d *APIDBPClient) FindFilesets(info *BibleInfoType, audio request.BibleBrainAudio,
 	text request.BibleBrainText, testament request.Testament) {
 	textType := text.TextType()
@@ -178,6 +193,8 @@ func (d *APIDBPClient) hasSize(recSize string, size string) bool {
 	}
 }
 
+// UpdateIdent records in id the Bible's language and the ids of the filesets picked. It is an
+// error if the dataset already belongs to another Bible.
 func (d *APIDBPClient) UpdateIdent(id db.Ident, info BibleInfoType, req request.Request) (db.Ident, *log.Status) {
 	var status *log.Status
 	if id.BibleId != `` && id.BibleId != req.BibleId {

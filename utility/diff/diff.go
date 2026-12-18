@@ -6,9 +6,10 @@ import (
 	"github.com/sergi/go-diff/diffmatchpatch"
 )
 
-// type Operation int
+// Operation is what happened to a run of text: equal, insert, delete or replace.
 type Operation int
 
+// The operations of a Diff or CDiff.
 const (
 	OpEqual Operation = iota
 	OpInsert
@@ -16,6 +17,7 @@ const (
 	OpReplace
 )
 
+// String returns the operation's name, such as "insert".
 func (op Operation) String() string {
 	switch op {
 	case OpEqual:
@@ -31,12 +33,15 @@ func (op Operation) String() string {
 	}
 }
 
+// Diff is a run of text and its Operation. Text is the reference text, or for an insert the
+// transcript's text; for a replace, Replace is the transcript's text.
 type Diff struct {
 	Type    Operation
 	Text    string
 	Replace string
 }
 
+// CDiff is one character and its Operation. For a replace, Replace is the transcript's character.
 type CDiff struct {
 	Type    Operation
 	Char    rune
@@ -71,12 +76,14 @@ func charDiff(refText string, asrText string) []CDiff {
 	return result
 }
 
-// DiffConvert converts diffmatchpathch tree to a diff.Diff tree without modifying it.
+// DiffConvert compares refText with asrText by diff-match-patch, and returns the differences as
+// Diffs, without replaces.
 func DiffConvert(refText string, asrText string) []Diff {
 	diffs := DiffMatchPatch(refText, asrText)
 	return Convert2Diff(diffs)
 }
 
+// Convert2Diff converts diff-match-patch differences to Diffs.
 func Convert2Diff(diffs []diffmatchpatch.Diff) []Diff {
 	var result []Diff
 	for _, diff := range diffs {
@@ -92,6 +99,9 @@ func Convert2Diff(diffs []diffmatchpatch.Diff) []Diff {
 	return result
 }
 
+// DiffReplace compares refText with asrText by diff-match-patch. A deleted run followed by an
+// inserted one becomes a replace of their common length, with the rest of the longer one left
+// as a delete or an insert.
 func DiffReplace(refText string, asrText string) []Diff {
 	var result []Diff
 	diffs := DiffMatchPatch(refText, asrText)
@@ -137,6 +147,8 @@ func DiffReplace(refText string, asrText string) []Diff {
 	return result
 }
 
+// DiffMatchPatch compares refText with asrText, trimmed of leading and trailing space, and moves
+// the differences to natural boundaries, such as between words.
 func DiffMatchPatch(refText string, asrText string) []diffmatchpatch.Diff {
 	diffMatch := diffmatchpatch.New()
 	refText = strings.TrimSpace(refText)
@@ -149,11 +161,13 @@ func DiffMatchPatch(refText string, asrText string) []diffmatchpatch.Diff {
 	return diffs
 }
 
+// DiffPrettyHtml shows diff-match-patch differences as HTML, inserts and deletes highlighted.
 func DiffPrettyHtml(diffs []diffmatchpatch.Diff) string {
 	diffMatch := diffmatchpatch.New()
 	return diffMatch.DiffPrettyHtml(diffs)
 }
 
+// IsMatch reports whether diff-match-patch differences are only spaces.
 func IsMatch(diffs []diffmatchpatch.Diff) bool {
 	for _, diff := range diffs {
 		if diff.Type == diffmatchpatch.DiffInsert || diff.Type == diffmatchpatch.DiffDelete {
@@ -165,6 +179,8 @@ func IsMatch(diffs []diffmatchpatch.Diff) bool {
 	return true
 }
 
+// Diff2CDiff splits Diffs into one CDiff per character. Spaces in the reference are left out, so
+// that each CDiff that is not an insert is a character of the reference's words.
 func Diff2CDiff(diffs []Diff) []CDiff {
 	var result []CDiff
 	for _, df := range diffs {
