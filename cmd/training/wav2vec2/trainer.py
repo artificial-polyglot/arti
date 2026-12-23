@@ -23,12 +23,15 @@ from checkpoint import CheckpointManager
 from early_stop import EarlyStopper, LRPlan, COOLDOWN, STOP
 sys.path.insert(0, os.path.abspath(os.path.join(os.environ['GOPROJ'], 'logger')))
 from error_handler import setup_error_handler
+sys.path.insert(0, os.path.join(os.environ['GOPROJ'], 'utility', 'cpu_limit'))
+from cpu_limit import limitThreads
 
 #
 # https://docs.pytorch.org/tutorials/beginner/introyt/trainingyt.html
 #
 
 setup_error_handler()
+limitThreads()
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 

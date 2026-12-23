@@ -11,6 +11,8 @@ from sqlite_utility import *
 from common import ensureMinimumTensorSize
 sys.path.insert(0, os.path.join(os.environ['GOPROJ'], 'utility', 'text_normalize'))
 from text_normalize import normalizeText
+sys.path.insert(0, os.path.join(os.environ['GOPROJ'], 'utility', 'cpu_limit'))
+from cpu_limit import availableCPUs
 import time
 
 """
@@ -197,29 +199,6 @@ def prepareWordDataset(scriptsDB, samplesDB, audioDir, processor):
 # preparation runs before the model is loaded or the GPU is used; the workers use neither.
 MAX_ENCODE_WORKERS = 32
 ENCODE_CHUNK = 16  # rows sent to a worker at a time
-
-def availableCPUs():
-    """The CPUs this process may use.  os.cpu_count() is the host's count, which in a RunPod or
-    Modal container can be far more than the job's share, so the cgroup's CPU quota comes first."""
-    try:
-        with open('/sys/fs/cgroup/cpu.max') as f:  # cgroup v2: "<quota> <period>", or "max <period>"
-            quota, period = f.read().split()
-        if quota != 'max':
-            return max(1, int(quota) // int(period))
-    except (OSError, ValueError):
-        pass
-    try:
-        with open('/sys/fs/cgroup/cpu/cpu.cfs_quota_us') as f:  # cgroup v1; -1 means no quota
-            quota = int(f.read())
-        with open('/sys/fs/cgroup/cpu/cpu.cfs_period_us') as f:
-            period = int(f.read())
-        if quota > 0:
-            return max(1, quota // period)
-    except (OSError, ValueError):
-        pass
-    if hasattr(os, 'sched_getaffinity'):
-        return len(os.sched_getaffinity(0))
-    return os.cpu_count() or 1
 
 _encodeArgs = None
 

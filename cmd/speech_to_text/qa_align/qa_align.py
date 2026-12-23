@@ -16,6 +16,8 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.environ['GOPROJ'], 'logger'))
 from error_handler import setup_error_handler
 sys.path.insert(0, os.path.join(os.environ['GOPROJ'], 'utility', 'text_normalize'))
 from text_normalize import normalizeText
+sys.path.insert(0, os.path.join(os.environ['GOPROJ'], 'utility', 'cpu_limit'))
+from cpu_limit import limitThreads
 
 
 ## Documentation used to write this program
@@ -23,6 +25,7 @@ from text_normalize import normalizeText
 ## This program is NOT reentrant because of torch.cuda.empty_cache()
 
 setup_error_handler()
+limitThreads()
 
 def isSupportedLanguage(modelId:str, lang:str):
     processor = AutoProcessor.from_pretrained(modelId)

@@ -220,6 +220,7 @@ func (a *qaAlign) processFile(file generic.InputFile) *log.Status {
 	if status != nil {
 		return status
 	}
+	var rows chapterRows
 	next := 0
 	for _, clips := range verses {
 		ts := clips[0]
@@ -227,12 +228,12 @@ func (a *qaAlign) processFile(file generic.InputFile) *log.Status {
 		verseResults := results[next : next+len(clips)]
 		next += len(clips)
 		request := faRequest{ScriptId: ts.ScriptId, BeginTS: ts.BeginTS}
-		status = processAlignResult(a.conn, request, mergePieceResults(ts.BeginTS, clips, verseResults))
+		status = processAlignResult(a.conn, request, mergePieceResults(ts.BeginTS, clips, verseResults), &rows)
 		if status != nil {
 			return status
 		}
 	}
-	return nil
+	return rows.save(a.conn)
 }
 
 // faChapter is one request to qa_align.py: all the clips of a chapter, which it transcribes in

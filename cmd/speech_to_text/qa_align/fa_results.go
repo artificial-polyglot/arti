@@ -30,11 +30,70 @@ type wordRecord struct {
 	word   string
 }
 
-// processAlignResult stores one verse's result from the Python FA module.  It aligns the chars to
-// the reference words via sequence alignment, and inserts rows into chars_qa_align, words_qa_align
-// and scripts_qa_align.  The char times in alignResult are relative to request.BeginTS, the start
-// of the verse's audio.
-func processAlignResult(conn db.DBAdapter, request faRequest, alignResult qaAlignResult) *log.Status {
+// chapterRows holds a chapter's rows for the four qa_align tables until save writes them, so that
+// each table needs one commit per chapter.  A commit per row is about 9,300 a chapter, each of
+// which waits for the disk.
+type chapterRows struct {
+	chars           [][]any
+	words           [][]any
+	scripts         [][]any
+	transcriptChars [][]any
+}
+
+// save inserts the chapter's rows, with one transaction for each table.
+func (r *chapterRows) save(conn db.DBAdapter) *log.Status {
+	status := insertRows(conn, `INSERT INTO chars_qa_align
+		(word_id, seq, char, begin_ts, end_ts, fa_score) VALUES (?,?,?,?,?,?)`, r.chars)
+	if status != nil {
+		return status
+	}
+	status = insertRows(conn, `INSERT INTO words_qa_align
+		(word_id, word, begin_ts, end_ts, fa_score) VALUES (?,?,?,?,?)`, r.words)
+	if status != nil {
+		return status
+	}
+	status = insertRows(conn, `INSERT INTO scripts_qa_align
+		(script_id, transcript, begin_ts, end_ts, fa_score) VALUES (?,?,?,?,?)`, r.scripts)
+	if status != nil {
+		return status
+	}
+	return insertRows(conn, `INSERT INTO transcript_chars_qa_align
+		(script_id, seq, char, begin_ts, end_ts, fa_score) VALUES (?,?,?,?,?,?)`, r.transcriptChars)
+}
+
+// insertRows executes query once for each row, in one transaction.
+func insertRows(conn db.DBAdapter, query string, rows [][]any) *log.Status {
+	if len(rows) == 0 {
+		return nil
+	}
+	tx, err := conn.DB.Begin()
+	if err != nil {
+		return log.Error(conn.Ctx, 500, err, query)
+	}
+	defer tx.Rollback()
+	stmt, err := tx.Prepare(query)
+	if err != nil {
+		return log.Error(conn.Ctx, 500, err, query)
+	}
+	defer stmt.Close()
+	for _, row := range rows {
+		_, err = stmt.Exec(row...)
+		if err != nil {
+			return log.Error(conn.Ctx, 500, err, query, "row:", row)
+		}
+	}
+	err = tx.Commit()
+	if err != nil {
+		return log.Error(conn.Ctx, 500, err, query)
+	}
+	return nil
+}
+
+// processAlignResult adds one verse's result from the Python FA module to rows.  It aligns the
+// chars to the reference words via sequence alignment, and makes the rows of chars_qa_align,
+// words_qa_align, scripts_qa_align and transcript_chars_qa_align.  The char times in alignResult
+// are relative to request.BeginTS, the start of the verse's audio.
+func processAlignResult(conn db.DBAdapter, request faRequest, alignResult qaAlignResult, rows *chapterRows) *log.Status {
 	words, status := selectWords(conn, request.ScriptId)
 	if status != nil {
 		return status
@@ -52,22 +111,14 @@ func processAlignResult(conn db.DBAdapter, request faRequest, alignResult qaAlig
 		if len(wChars) == 0 {
 			continue
 		}
-		var wordText string
-		var wordBegin, wordEnd float64
-		wordText, wordBegin, wordEnd, status = insertChars(conn, w.wordID, wChars)
-		if status != nil {
-			return status
-		}
+		wordText, wordBegin, wordEnd := rows.addChars(w.wordID, wChars)
 		// Geometric mean of the char scores, the same as mms_align's word score
 		charScores := make([]float64, len(wChars))
 		for j, c := range wChars {
 			charScores[j] = c.Error
 		}
 		wordScore := fa.GeometricMean(charScores)
-		status = insertWords(conn, w.wordID, wordText, wordBegin, wordEnd, wordScore)
-		if status != nil {
-			return status
-		}
+		rows.words = append(rows.words, []any{w.wordID, wordText, wordBegin, wordEnd, wordScore})
 
 		if len(scriptText) == 0 {
 			scriptBegin = wordBegin
@@ -81,35 +132,20 @@ func processAlignResult(conn db.DBAdapter, request faRequest, alignResult qaAlig
 	scriptScore := fa.GeometricMean(wordScores)
 
 	normTranscript := norm.NFC.String(alignResult.Transcript)
-	status = insertScript(conn, request.ScriptId, normTranscript, scriptBegin, scriptEnd, scriptScore)
-	if status != nil {
-		return status
-	}
-	return insertTranscriptChars(conn, request.ScriptId, request.BeginTS, alignResult.TranscriptChars)
+	rows.scripts = append(rows.scripts, []any{request.ScriptId, normTranscript, scriptBegin, scriptEnd, scriptScore})
+	rows.addTranscriptChars(request.ScriptId, request.BeginTS, alignResult.TranscriptChars)
+	return nil
 }
 
-// insertTranscriptChars inserts one transcript_chars_qa_align row per char of the transcript,
+// addTranscriptChars adds one transcript_chars_qa_align row per char of the transcript,
 // spaces included, in order.  The chars are the model's tokens before the transcript is made NFC,
 // so they join to scripts_qa_align.transcript once the joined string is made NFC.  Their times are
 // made chapter times, as chars_qa_align's are, and their scores probabilities.
-func insertTranscriptChars(conn db.DBAdapter, scriptId int64, verseBeginTS float64, chars []charResult) *log.Status {
-	if len(chars) == 0 {
-		return nil
-	}
-	stmt, err := conn.DB.Prepare(`INSERT INTO transcript_chars_qa_align
-		 (script_id, seq, char, begin_ts, end_ts, fa_score)
-		VALUES (?, ?, ?, ?, ?, ?)`)
-	if err != nil {
-		return log.Error(conn.Ctx, 500, err, "insert transcript_chars_qa_align: prepare")
-	}
-	defer stmt.Close()
+func (r *chapterRows) addTranscriptChars(scriptId int64, verseBeginTS float64, chars []charResult) {
 	for seq, c := range chars {
-		_, err = stmt.Exec(scriptId, seq, c.Char, c.Start+verseBeginTS, c.End+verseBeginTS, math.Exp(c.Score))
-		if err != nil {
-			return log.Error(conn.Ctx, 500, err, "insert transcript_chars_qa_align: script_id", scriptId, seq)
-		}
+		r.transcriptChars = append(r.transcriptChars,
+			[]any{scriptId, seq, c.Char, c.Start + verseBeginTS, c.End + verseBeginTS, math.Exp(c.Score)})
 	}
-	return nil
 }
 
 // alignToWords aligns the ASR char stream to the reference words using
@@ -251,50 +287,15 @@ func createQAAlignTables(conn db.DBAdapter) *log.Status {
 	return nil
 }
 
-// insertCharsV2 inserts one charsV2 row per char for a single word and returns
-// the word's begin timestamp, end timestamp, and sum of fa_error values.
-func insertChars(conn db.DBAdapter, wordId int64, wordChars []sa.TimedChar) (word string, begin, end float64, status *log.Status) {
-	stmt, err := conn.DB.Prepare(`INSERT INTO chars_qa_align
-		 (word_id, seq, char, begin_ts, end_ts, fa_score)
-		VALUES (?, ?, ?, ?, ?, ?)`)
-	if err != nil {
-		return "", 0, 0, log.Error(conn.Ctx, 500, err, "insert chars_qa_align: prepare")
-	}
-	defer stmt.Close()
+// addChars adds one chars_qa_align row per char of a word, and returns the word's text, begin
+// timestamp and end timestamp.
+func (r *chapterRows) addChars(wordId int64, wordChars []sa.TimedChar) (word string, begin, end float64) {
 	begin = wordChars[0].Begin
 	var chars []string
 	for seq, c := range wordChars {
-		_, err = stmt.Exec(wordId, seq, c.Char, c.Begin, c.End, c.Error)
-		if err != nil {
-			return "", 0, 0, log.Error(conn.Ctx, 500, err, "insert chars_qa_align: word_id", wordId, seq)
-		}
+		r.chars = append(r.chars, []any{wordId, seq, c.Char, c.Begin, c.End, c.Error})
 		chars = append(chars, c.Char)
 		end = c.End
 	}
-	word = strings.Join(chars, "")
-	return word, begin, end, nil
-}
-
-// updateWords sets the timing and FA score on one word row.
-func insertWords(conn db.DBAdapter, wordId int64, word string,
-	begin, end, score float64) *log.Status {
-	_, err := conn.DB.Exec(
-		`INSERT INTO words_qa_align (word_id, word, begin_ts, end_ts, fa_score)
-			VALUES (?,?,?,?,?)`, wordId, word, begin, end, score)
-	if err != nil {
-		return log.Error(conn.Ctx, 500, err, "insert words_qa_align: word_id", wordId)
-	}
-	return nil
-}
-
-// updateScript sets the script-level FA score.
-func insertScript(conn db.DBAdapter, scriptId int64, transcript string,
-	begin float64, end float64, score float64) *log.Status {
-	_, err := conn.DB.Exec(
-		`INSERT INTO scripts_qa_align(script_id, transcript, begin_ts, end_ts, fa_score) 
-			VALUES (?,?,?,?,?)`, scriptId, transcript, begin, end, score)
-	if err != nil {
-		return log.Error(conn.Ctx, 500, err, "updateScript: script_id", scriptId)
-	}
-	return nil
+	return strings.Join(chars, ""), begin, end
 }
