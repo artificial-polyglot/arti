@@ -163,28 +163,39 @@ func TestRestoreWords(t *testing.T) {
 	}
 }
 
-// TestRestoreWordsN1SKNSEC checks that after restoring, the only missing words left are the confirmed ones.
+// TestRestoreWordsN1SKNSEC checks that each doubtful word is put back into its transcript, in the order
+// of the text, and that nothing else in the transcript changes.  It does not run findMissingWords again
+// on the result: the letters of a restored word can match those of a confirmed word before it, as "bu"
+// in ROM 12:20 matches letters of "Bilaꞌ ginutom", so the words found the second time can differ.
 func TestRestoreWordsN1SKNSEC(t *testing.T) {
 	fx := readMissingFixture(t)
 	missing := findMissingWords(fx.Verses, fx.MMSScores)
-	if len(missing) == 0 {
-		t.Skip("the fixture finds no missing words; see TestFindMissingWordsN1SKNSEC")
-	}
-	var confirmed []string
+	doubtful := make(map[int64][]string) // by script id
 	restored := 0
 	for _, m := range missing {
-		if m.Confirmed {
-			confirmed = append(confirmed, refString(m.LineRef)+" "+m.Text)
-		} else {
+		if !m.Confirmed {
+			doubtful[m.ScriptId] = append(doubtful[m.ScriptId], strings.ToLower(m.Text))
 			restored++
 		}
 	}
-	var after []string
-	for _, m := range findMissingWords(restoreWords(fx.Verses, missing), fx.MMSScores) {
-		after = append(after, refString(m.LineRef)+" "+m.Text)
+	if restored == 0 {
+		t.Fatal("the fixture has no words to restore; do its JSON names match generic.Verse2?")
 	}
-	if !slices.Equal(after, confirmed) {
-		t.Errorf("after restoring %d words, missing words are %v, want the confirmed %v", restored, after, confirmed)
+	for i, vs := range restoreWords(fx.Verses, missing) {
+		before := strings.Fields(fx.Verses[i].ASRText)
+		var added []string
+		k := 0
+		for _, wd := range strings.Fields(vs.ASRText) {
+			if k < len(before) && wd == before[k] {
+				k++
+			} else {
+				added = append(added, wd)
+			}
+		}
+		if k != len(before) || !slices.Equal(added, doubtful[vs.ScriptId]) {
+			t.Errorf("%s: added %v, want %v\nbefore: %s\nafter:  %s", refString(vs.LineRef), added,
+				doubtful[vs.ScriptId], fx.Verses[i].ASRText, vs.ASRText)
+		}
 	}
-	t.Logf("%d confirmed, %d restored", len(confirmed), restored)
+	t.Logf("%d confirmed, %d restored", len(missing)-restored, restored)
 }

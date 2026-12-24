@@ -61,17 +61,16 @@ that use real services:
 These need no outside service, and are quick:
 
 ```bash
-go test ./cmd/article/... ./request/... ./generic ./utility/diff ./utility/safe ./read/core ./cmd/output/compare_rpt
+go test ./cmd/article/... ./request/... ./generic ./utility/diff ./utility/safe ./read/core ./cmd/output/compare_rpt ./cmd/speech_to_text/filters
 ```
 
 ```bash
 go test ./courier -run 'TestSendMailRecipients|TestEmailLinks'
 ```
 
-Three tests in `cmd/speech_to_text/filters` (`TestFixBoundariesN1SKNSEC`, `TestFilterN1SKNSEC`,
-`TestFindMissingWordsN1SKNSEC`) have failed since the JSON names in `generic/verse2.go` changed on
-2026-11-14, because their files in `testdata` still use the old names. Until the files are updated,
-those failures say nothing about the filters.
+The files in `cmd/speech_to_text/filters/testdata` use the JSON names in `generic/verse2.go`. If those
+names change, change the files too: Go ignores names it does not know, and the tests then run on empty
+verses.
 
 `cmd/output/compare_rpt/main/main_test.go` builds compare reports from real runs, and is how changes
 to that report are reviewed. It reads the buckets.
