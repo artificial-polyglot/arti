@@ -20,20 +20,28 @@ func (b *Courier) Notification(req request.Request, status *log.Status, duration
 		var sqsURLS []string
 		var subject string
 		var message string
-		var attachments []string
+		var email string
+		links := b.emailLinks()
 		if status == nil {
 			emailRecip, ntfyTopics, sqsURLS = b.groupRecipients(req.NotifyOk)
 			subject = "SUCCESS: " + b.dataset
 			message = b.successMsg(duration)
-			attachments = b.GetOutputByExt()
+			email = message
+			if links != "" {
+				email = "SUCCESS: " + b.dataset + "\n\nDuration: " + duration.Round(100*time.Millisecond).String() +
+					"\n\n" + links
+			}
 		} else {
 			emailRecip, ntfyTopics, sqsURLS = b.groupRecipients(req.NotifyErr)
 			subject = "FAILED: " + b.dataset
 			message = b.failureMsg(status, duration)
-			attachments = append(attachments, b.logFile)
+			email = message
+			if links != "" { // first, because the message ends with the whole request
+				email = links + "\n\n" + message
+			}
 		}
 		if len(emailRecip) > 0 {
-			_ = goMailSendMail(b.ctx, emailRecip, subject, message, attachments)
+			_ = goMailSendMail(b.ctx, emailRecip, subject, email)
 		}
 		if len(ntfyTopics) > 0 {
 			for _, fy := range ntfyTopics {

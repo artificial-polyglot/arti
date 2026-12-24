@@ -250,6 +250,7 @@ export const PAGE_HTML = `<!doctype html>
   // --- views ---------------------------------------------------------------
   async function showTopLevel(view) {
     setActive(view);
+    history.replaceState(null, "", "/");
     main.innerHTML = "<p>Loading…</p>";
     if (view === "models") return showModels();
     if (view === "input") return showInputList();
@@ -362,6 +363,7 @@ export const PAGE_HTML = `<!doctype html>
   }
 
   async function showOutputList() {
+    history.replaceState(null, "", "/");
     const rows = await getJSON("/api/output");
     main.innerHTML = "<h2>Output</h2>";
     const div = document.createElement("div");
@@ -387,7 +389,10 @@ export const PAGE_HTML = `<!doctype html>
     ], rows, ["username", "mediaId"]);
   }
 
+  // The address of a run's page is /?output=username/mediaId/module/runNum, which courier's emails
+  // link to.  It is a query, not a #fragment, because signing in would lose a fragment.
   async function showOutputDetails(username, mediaId, module, runNum) {
+    history.replaceState(null, "", "/?output=" + encodeURIComponent([username, mediaId, module, runNum].join("/")));
     const qs = new URLSearchParams({ username, mediaId, module, runNum }).toString();
     const rows = await getJSON("/api/output/details?" + qs);
     main.innerHTML =
@@ -532,7 +537,14 @@ export const PAGE_HTML = `<!doctype html>
     return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   }
 
-  showTopLevel("output");
+  const linkedRun = (new URLSearchParams(location.search).get("output") || "").split("/");
+  if (linkedRun.length === 4 && linkedRun.every((part) => part)) {
+    setActive("output");
+    main.innerHTML = "<p>Loading…</p>";
+    showOutputDetails(...linkedRun).catch((err) => { main.textContent = "Could not open the run: " + err.message; });
+  } else {
+    showTopLevel("output");
+  }
 })();
 </script>
 </body>

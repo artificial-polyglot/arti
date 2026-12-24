@@ -37,7 +37,7 @@ import (
 )
 
 // The names of arti's secrets, and of the settings kept with them (S3_ENDPOINT_URL, S3_REGION and
-// the SMTP host, port and sender), all held in the credential store on a Mac or Windows PC.
+// the SMTP host, port, sender and username), all held in the credential store on a Mac or Windows PC.
 const (
 	S3AccessKeyID      = "S3_ACCESS_KEY_ID"
 	S3SecretAccessKey  = "S3_SECRET_ACCESS_KEY"
@@ -47,6 +47,7 @@ const (
 	SMTPSenderEmail    = "SMTP_SENDER_EMAIL"
 	SMTPHostName       = "SMTP_HOST_NAME"
 	SMTPHostPort       = "SMTP_HOST_PORT"
+	SMTPUsername       = "SMTP_USERNAME" // if absent, the sender's address is the username
 	SMTPPassword       = "SMTP_PASSWORD"
 	FCBHDBPKey         = "FCBH_DBP_KEY"
 	runPodAPIKey       = "RUNPOD_API_KEY"
@@ -60,7 +61,7 @@ const (
 
 // Names lists every secret above.  The arti_secret command gives out only these.
 var Names = []string{S3AccessKeyID, S3SecretAccessKey, S3Region, S3EndpointURL,
-	NtfyAPIToken, SMTPSenderEmail, SMTPHostName, SMTPHostPort, SMTPPassword,
+	NtfyAPIToken, SMTPSenderEmail, SMTPHostName, SMTPHostPort, SMTPUsername, SMTPPassword,
 	FCBHDBPKey, runPodAPIKey, cloudFlareAPIToken, modalTokenID, modalTokenSecret, dockerHubToken,
 	modalKey, modalSecret}
 

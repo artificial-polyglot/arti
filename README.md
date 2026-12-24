@@ -393,8 +393,8 @@ later runs, use the latest model.
 The request's `notify_ok` and `notify_err` lists say who is told when a run succeeds or fails.
 Each entry can be:
 
-* an email address. A success email has the reports attached; a failure email has the error and
-the log.
+* an email address. The email links to the compare report and to the page of all the run's
+files, where the reader signs in; a failure email also has the error.
 * `ntfy/<topic>`, a push notification through ntfy.
 * `sqs/<queue>`, a JSON message on an Amazon SQS queue, for a system that submits jobs to Arti
 automatically.

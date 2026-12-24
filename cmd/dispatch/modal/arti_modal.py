@@ -19,8 +19,8 @@ Settings, read from the environment when the app is deployed (image set passes t
 Modal secrets, in each customer's environment:
 
     arti            S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY, S3_ENDPOINT_URL, S3_REGION,
-                    NTFY_API_TOKEN, SMTP_PASSWORD, SMTP_SENDER_EMAIL, SMTP_HOST_NAME,
-                    SMTP_HOST_PORT and the customer's FCBH_DBP_KEY
+                    NTFY_API_TOKEN, SMTP_USERNAME, SMTP_PASSWORD, SMTP_SENDER_EMAIL,
+                    SMTP_HOST_NAME, SMTP_HOST_PORT and the customer's FCBH_DBP_KEY
     docker_account  REGISTRY_USERNAME and REGISTRY_PASSWORD, a Docker Hub read-only access token
 """
 

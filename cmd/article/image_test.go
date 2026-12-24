@@ -15,14 +15,15 @@ import (
 func TestContainerEnv(t *testing.T) {
 	cfg := &config.Config{}
 	cfg.Operator.Storage = config.Storage{Endpoint: "https://r2.example", Region: "auto"}
-	c := config.Customer{Customer: "acme"}
+	c := config.Customer{Customer: "acme",
+		Hostnames: []string{"run.x.workers.dev", "view.x.workers.dev", "run.acme.example", "view.acme.example"}}
 	shared := map[string]string{}
 	for _, n := range sharedSecrets {
 		shared[n] = "value-of-" + n
 	}
 	refs := containerEnv(cfg, c, shared, "dbp", true)
 	if refs["FCBH_DBP_KEY"] != "{{ RUNPOD_SECRET_acme_FCBH_DBP_KEY }}" || refs["S3_ACCESS_KEY_ID"] != "{{ RUNPOD_SECRET_S3_ACCESS_KEY_ID }}" ||
-		refs["S3_ENDPOINT_URL"] != "https://r2.example" || refs["S3_REGION"] != "auto" || len(refs) != 10 {
+		refs["S3_ENDPOINT_URL"] != "https://r2.example" || refs["S3_REGION"] != "auto" || refs["ARTI_VIEW_URL"] != "https://view.acme.example" || len(refs) != 12 {
 		t.Errorf("references: %v", refs)
 	}
 	for k, v := range refs {
@@ -31,7 +32,7 @@ func TestContainerEnv(t *testing.T) {
 		}
 	}
 	vals := containerEnv(cfg, c, shared, "dbp", false)
-	if vals["FCBH_DBP_KEY"] != "dbp" || vals["SMTP_PASSWORD"] != "value-of-SMTP_PASSWORD" || len(vals) != 10 {
+	if vals["FCBH_DBP_KEY"] != "dbp" || vals["SMTP_PASSWORD"] != "value-of-SMTP_PASSWORD" || len(vals) != 12 {
 		t.Errorf("values: %v", vals)
 	}
 }

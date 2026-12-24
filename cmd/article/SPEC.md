@@ -195,7 +195,7 @@ secret is the operator's, one for all customers.
 | `CLOUDFLARE_API_TOKEN` | operator | used by `config push`, `secrets push`, `workers deploy` |
 | `CLOUDFLARE_ACCESS_TOKEN` | operator | an account token with only "Access: Apps and Policies Edit", used by `access push`, `config check` and `workers deploy` to read and write Access; if absent, `CLOUDFLARE_API_TOKEN` is used |
 | `NTFY_API_TOKEN` | operator | O4, O5 (job messages); used by `build` (build messages) |
-| `SMTP_PASSWORD`, `SMTP_SENDER_EMAIL`, `SMTP_HOST_NAME`, `SMTP_HOST_PORT` | operator | O4, O5: one email account sends every job's notifications and output |
+| `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_SENDER_EMAIL`, `SMTP_HOST_NAME`, `SMTP_HOST_PORT` | operator | O4, O5: one email account sends every job's notifications |
 | `AUDIO_SIGN_SECRET` | operator | O3 (the view Worker's signed links) |
 | `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | operator | O3, O4, O5: one R2 key for every customer's buckets (section 6) |
 | `REGISTRY_USERNAME`, `REGISTRY_PASSWORD` | operator | O5 `docker_account` secret, once the repository is private |
@@ -398,6 +398,10 @@ at once instead of writing to a default bucket.
 Secrets never travel in a job's input, because RunPod keeps each job's input and shows it in its
 console and API.
 
+`ARTI_VIEW_URL`, the address of the customer's view page, is part of the container's environment,
+written by `image set` from the customer's `view.` hostname (its own, before a workers.dev one).
+courier links to it in its emails.
+
 ### 3.11 Pods
 
 For the `pod` platform, the run Worker reads the customer's serverless endpoint and creates a pod
@@ -522,7 +526,7 @@ RunPod's Secrets page.
 | Endpoint registry credential | `registry` | `runpod.registry`; `image set` also raises a container disk under 100 GB to 100 GB (the console can't) |
 | Endpoint environment | `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `NTFY_API_TOKEN` | references to the shared secrets |
 | | `S3_ENDPOINT_URL`, `S3_REGION` | `storage.endpoint`, `storage.region` |
-| | `SMTP_PASSWORD`, `SMTP_SENDER_EMAIL`, `SMTP_HOST_NAME`, `SMTP_HOST_PORT` | references to the shared secrets |
+| | `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_SENDER_EMAIL`, `SMTP_HOST_NAME`, `SMTP_HOST_PORT` | references to the shared secrets |
 | | `FCBH_DBP_KEY` | a reference to `<c>_FCBH_DBP_KEY` |
 
 ### O5. Modal, the customer's environment
@@ -636,8 +640,8 @@ topic's name can read its messages.  So arti sends ntfy only the subject (`SUCCE
 `FAILED:` and the dataset name) and the message, never the log or output files.  A failure
 message still carries the error text, which can name files and paths.  Users are told this, and
 choose ntfy only for messages that may be public.  Email is the private choice, sent through the
-operator's one SMTP account to the addresses in the request, with the output files on success
-and the log on failure.  A self-hosted ntfy server, with
+operator's one SMTP account to the addresses in the request, with links to the run's
+files on the view page, behind sign-in, and no attachments.  A self-hosted ntfy server, with
 reserved topics, is added only if a customer asks for it.
 
 Isolation is between customers, not from the operator, who administers every account.

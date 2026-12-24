@@ -30,8 +30,9 @@
 // The request's notify_ok and notify_err lists say who is told when a run succeeds or fails.
 // Each entry can be:
 //
-//   - an email address. A success email has the reports attached, zipped, when the zip is
-//     smaller than 2 MB. A failure email has the error, and the log attached.
+//   - an email address. The email links to the compare report, if the run made one, and to the
+//     page of all the run's files, on the customer's view page (ARTI_VIEW_URL), where the reader
+//     signs in. It has no attachments. A failure email also has the error.
 //   - ntfy/{topic}: a push notification through ntfy.sh.
 //   - sqs/{queue}: a JSON message on an Amazon SQS queue, for a system that submits jobs to Arti
 //     automatically.

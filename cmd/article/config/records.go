@@ -73,6 +73,21 @@ func (c *Config) WorkerHostnames(worker string) []string {
 	return hosts
 }
 
+// ViewURL is the address of the customer's view Worker, or "" if it has none.  The customer's own
+// hostname is chosen before a workers.dev one.
+func (c Customer) ViewURL() string {
+	var url string
+	for _, h := range c.Hostnames {
+		if HostWorker(h) == "view" && (url == "" || !IsWorkersDev(h)) {
+			url = "https://" + h
+			if !IsWorkersDev(h) {
+				break
+			}
+		}
+	}
+	return url
+}
+
 // HostWorker is the Worker a hostname belongs to: its first label, if that is a Worker's name.
 func HostWorker(host string) string {
 	first, _, _ := strings.Cut(host, ".")

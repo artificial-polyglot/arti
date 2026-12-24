@@ -15,7 +15,7 @@ import (
 // sharedSecrets are the operator's secrets every customer's container gets (SPEC.md O4, O5).
 var sharedSecrets = []string{
 	"S3_ACCESS_KEY_ID", "S3_SECRET_ACCESS_KEY", "NTFY_API_TOKEN",
-	"SMTP_PASSWORD", "SMTP_SENDER_EMAIL", "SMTP_HOST_NAME", "SMTP_HOST_PORT",
+	"SMTP_USERNAME", "SMTP_PASSWORD", "SMTP_SENDER_EMAIL", "SMTP_HOST_NAME", "SMTP_HOST_PORT",
 }
 
 // imageSet installs each customer's image, or only the one given by --customer: on RunPod the
@@ -154,6 +154,9 @@ func containerEnv(cfg *config.Config, c config.Customer, shared map[string]strin
 	env := map[string]string{
 		"S3_ENDPOINT_URL": cfg.Operator.Storage.Endpoint,
 		"S3_REGION":       cfg.Operator.Storage.Region,
+	}
+	if url := c.ViewURL(); url != "" {
+		env["ARTI_VIEW_URL"] = url // courier links to it in its emails
 	}
 	for _, name := range sharedSecrets {
 		if references {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -128,16 +129,24 @@ func (b *Courier) GetOutputPaths() []string {
 	return result
 }
 
-// GetOutputByExt returns the paths of the output files that are not databases: the files a
-// success email attaches.
-func (b *Courier) GetOutputByExt() []string {
-	var results []string
-	for _, path := range b.outputs {
-		if !strings.HasSuffix(path.FilePath, ".db") && !strings.HasSuffix(path.FilePath, ".sqlite") {
-			results = append(results, path.FilePath)
+// emailLinks returns the lines of an email that link to the run's compare report, if it has one,
+// and to the page of all its files, on the customer's view page.  It returns "" when the run was
+// not saved, or when ARTI_VIEW_URL is not set, as on a computer that image set did not set up.
+func (b *Courier) emailLinks() string {
+	viewURL := strings.TrimRight(os.Getenv("ARTI_VIEW_URL"), "/")
+	if viewURL == "" || b.run == 0 {
+		return ""
+	}
+	var links []string
+	for i, key := range b.outputKeys { // in the order of outputs
+		out := b.outputs[i]
+		if out.Component == "compare_rpt" && out.Report == "proofing_report" && filepath.Ext(key) == ".html" {
+			links = append(links, "Compare report:\n"+viewURL+"/file?bucket=output&mode=open&key="+url.QueryEscape(key))
 		}
 	}
-	return results
+	run := strings.Join([]string{b.username, b.dataset, b.Component, strconv.Itoa(b.run)}, "/")
+	links = append(links, "All files of this run:\n"+viewURL+"/?output="+url.QueryEscape(run))
+	return strings.Join(links, "\n\n")
 }
 
 // PersistToBucket saves the request, the log, the databases, the output files, the start time,
@@ -154,6 +163,7 @@ func (b *Courier) PersistToBucket(runStatus *log.Status) *log.Status {
 		run, status = b.findLastRun(client)
 		allStatus = append(allStatus, status)
 		run++
+		b.run = run
 		_, status = b.uploadString(client, run, "request", b.dataset+".yaml", b.yamlContent)
 		allStatus = append(allStatus, status)
 		_, status = b.uploadFile(client, run, "log", b.logFile, "text/plain", true)
