@@ -96,10 +96,11 @@ text again with different filters (see [README_YAML.md](README_YAML.md#reusing-a
 
 ## Notifications
 
-When a run succeeds, everyone in *NotifyOK* receives an email with the reports attached, or a push
-notification. When it fails, everyone in *NotifyErr* receives the error and the run's log. If a run takes
-much longer than expected, the email addresses in *NotifyErr* are told that it is still
-running.
+When a run succeeds, everyone in *Notify OK* receives an email or a push notification. The email
+has two links: one opens the compare report, and the other the page of all the run's files. When a
+run fails, everyone in *Notify error* receives the error, and the email has a link to the run's
+files, which include its log. You may have to sign in to open a link. If a run takes much longer
+than expected, the email addresses in *Notify error* are told that it is still running.
 
 ## Seeing the results
 
@@ -151,7 +152,10 @@ differences most likely caused by speech to text rather than by the reader (see
 * **The page lists problems after *Check*.** Each says which file or field is wrong, such as a
 file name that does not follow FCBH's naming, or a USX file that cannot be read. Correct the
 files and drop the folder again.
-* **The run failed.** The *Notify error* email has the error and the log. The run's details on the
-view page also show its status and log.
+* **The run failed.** The *Notify error* email has the error, and a link to the run's details on the
+view page, which show its status and log.
 * **A report's audio does not play.** Open the report from the view page, rather than from a
 saved copy older than 7 days, or download it again.
+* **Anything else.** The person who supports Arti2 has a guide for it,
+[README_SUPPORT.md](README_SUPPORT.md). Tell them the dataset, the run number, and when you
+started the run.

@@ -27,6 +27,8 @@ To use Arti from its web pages, see [Using Arti](README_USER.md).
 
 To install Arti with your own accounts, see [Setting up arti from scratch](README_SETUP.md).
 
+To help users when something goes wrong, see [Supporting Arti2](README_SUPPORT.md).
+
 ## Features
 
 * Read Text - USX, USFM, Excel script, and CSV files, or text downloaded from Bible Brain.
